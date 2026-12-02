@@ -112,12 +112,22 @@ export default function CropHistoryPage() {
                       </h2>
                       <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
                         {visit.validSampleCount} photos •{' '}
-                        {visit.analysisStatus === 'not-connected'
-                          ? 'Saved on this phone'
-                          : 'Demo result'}
+                        {visit.analysisStatus === 'ai-analyzed'
+                          ? 'AI Analyzed'
+                          : visit.analysisStatus === 'not-connected'
+                            ? 'Saved on this phone'
+                            : 'Recorded'}
+                        {typeof visit.observedHealthScore === 'number'
+                          ? ` • Health Score: ${visit.observedHealthScore}/100`
+                          : ''}
                       </p>
+                      {visit.lastAnalysis?.predictedObservation && (
+                        <p className="mt-1.5 text-sm font-medium text-[var(--color-ink)]">
+                          {visit.lastAnalysis.predictedObservation}
+                        </p>
+                      )}
                       {visit.visitNotes && (
-                        <p className="mt-2 text-sm text-[var(--color-ink-muted)]">
+                        <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
                           Note: {visit.visitNotes}
                         </p>
                       )}

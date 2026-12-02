@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ServiceWorkerRegistrar } from '@/components/pwa/PwaSupport';
+import { useFirebase } from '@/components/firebase/FirebaseProvider';
 import {
   canAccessSupportWorkspace,
   FARMER_NAV_ITEMS,
@@ -117,6 +118,7 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pathname = usePathname();
   const { role } = useDemoRole();
+  const { user: firebaseUser } = useFirebase();
   const demoSnapshot = useDemoWorkspace();
   const preferredLanguage = demoSnapshot.ok
     ? demoSnapshot.data.profile?.preferredLanguage
@@ -204,16 +206,30 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
                 {isOnline ? strings.onlineLabel : strings.offlineLabel}
               </StatusBadge>
               <StatusBadge
-                tone={workspace === 'support' ? 'warning' : 'info'}
+                tone={
+                  workspace === 'support'
+                    ? 'warning'
+                    : firebaseUser
+                      ? 'success'
+                      : 'info'
+                }
                 className="hidden sm:inline-flex"
               >
-                {workspace === 'support' ? 'Support Workspace' : 'Demo Farmer'}
+                {workspace === 'support'
+                  ? 'Support Workspace'
+                  : firebaseUser
+                    ? firebaseUser.displayName ||
+                      firebaseUser.email ||
+                      'Signed In'
+                    : demoSnapshot.ok && demoSnapshot.data.profile?.name
+                      ? demoSnapshot.data.profile.name
+                      : 'Guest'}
               </StatusBadge>
               <Link
                 href="/sign-in"
                 className="hidden min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] md:inline-flex"
               >
-                Switch Role / Sign In
+                {firebaseUser ? 'Account' : 'Sign In'}
               </Link>
             </div>
           )}
@@ -269,10 +285,19 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
         >
           <div className="mx-auto max-w-5xl space-y-6">
             {!isOnline && (
-              <Alert tone="warning" title="Offline Mode">
-                You are offline. Cached pages, local scouting drafts, and
-                offline visit queueing work; weather, login, AI inference, and
-                cloud sync require internet.
+              <Alert
+                tone="warning"
+                title="Offline Mode • ಆಫ್‌ಲೈನ್ ಮೋಡ್"
+              >
+                <p>
+                  You are currently offline. Saved crop schedules, local
+                  scouting drafts, and visit queueing continue to work; live
+                  weather, AI leaf diagnosis, and cloud sync will resume when
+                  internet connectivity returns.
+                </p>
+                <p className="mt-1 text-xs opacity-90">
+                  ನೀವು ಪ್ರಸ್ತುತ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಿ. ಉಳಿಸಿದ ಬೆಳೆ ವೇಳಾಪಟ್ಟಿಗಳು ಮತ್ತು ಸ್ಥಳೀಯ ಕರಡುಗಳು ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತವೆ; ಇಂಟರ್ನೆಟ್ ಮರುಸಂಪರ್ಕಗೊಂಡಾಗ ಹವಾಮಾನ ಮತ್ತು ಎಐ ವಿಶ್ಲೇಷಣೆ ಲಭ್ಯವಾಗುತ್ತದೆ.
+                </p>
               </Alert>
             )}
             {supportBlocked ? (

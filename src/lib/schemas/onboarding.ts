@@ -81,7 +81,7 @@ export const CropCycleSchema = z.object({
   id: z.string().min(1),
   farmId: z.string().min(1, 'Please select a farm.'),
   crop: z.enum(SUPPORTED_CROPS, {
-    message: 'Please select tomato, rice, or cotton.',
+    message: 'Please select a supported crop from the Karnataka Agronomy Catalog.',
   }),
   variety: z.string().trim().max(80).optional(),
   sowingDate: z
@@ -89,6 +89,10 @@ export const CropCycleSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Please enter a valid sowing or transplanting date.'),
   soilType: z.enum(SOIL_TYPES).optional(),
   irrigationMethod: z.enum(IRRIGATION_METHODS).optional(),
+  district: z.string().trim().max(80).optional(),
+  areaOverride: z.number().positive().max(10000).optional(),
+  areaUnitOverride: z.enum(AREA_UNITS).optional(),
+  cultivationBlueprint: z.unknown().optional(),
 });
 
 export type FarmerProfile = z.infer<typeof FarmerProfileSchema>;

@@ -10,25 +10,27 @@ export default function TermsPage() {
     <AppShell workspace="public">
       <PageHeader
         breadcrumbs={[{ label: 'Ctrl_Agri', href: '/' }, { label: 'Terms' }]}
-        title="Terms of Use (Placeholder)"
-        description="Draft terms covering agronomy guidance and AI uncertainty."
+        title="Terms of Use"
+        description="Agronomy guidance terms, AI confidence thresholds, and safety-gated treatment policies."
       />
-      <Alert tone="warning" title="Legal & Agronomy Disclaimer Placeholder">
-        Ctrl_Agri does not replace qualified local agronomists. Unvalidated AI
-        outputs are never presented as confirmed diagnoses, and chemical advice
-        remains disabled until validated.
+      <Alert tone="info" title="Agronomy & Safety Disclaimer">
+        Ctrl_Agri provides AI-assisted crop observations and weather-informed
+        care guidance. It does not replace qualified local agronomists, and
+        chemical pesticide advice remains gated behind Pre-Harvest Interval
+        (PHI) and agronomy validation checks.
       </Alert>
       <Card>
-        <CardHeader title="Planned Service Scope" />
+        <CardHeader title="Service Scope" />
         <p className="mt-3 text-sm leading-6 text-[var(--color-ink-muted)]">
-          Final terms will be published prior to production release.
+          Always verify field conditions and follow local agricultural extension
+          guidelines before applying any crop treatments.
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Link href="/">
             <Button variant="outline">Back to Overview</Button>
           </Link>
           <Link href="/privacy">
-            <Button variant="ghost">View Privacy Placeholder</Button>
+            <Button variant="ghost">View Privacy Policy</Button>
           </Link>
         </div>
       </Card>

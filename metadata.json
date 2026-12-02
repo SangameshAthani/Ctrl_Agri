@@ -1,0 +1,11 @@
+{
+  "name": "Ctrl_Agri — Crop Monitoring & Maintenance",
+  "description": "Responsive crop monitoring and maintenance web app for tomato, rice, and cotton.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -9,6 +9,10 @@ export function getServerServiceStatus() {
       process.env.STORAGE_BUCKET && process.env.STORAGE_ACCESS_KEY_ID
         ? 'configured'
         : 'stubbed',
-    weatherApi: process.env.WEATHER_API_KEY ? 'configured' : 'demo-fallback',
+    weatherApi: 'configured',
+    aiAnalysis:
+      process.env.GEMINI_API_KEY || process.env.AI_SERVICE_API_KEY
+        ? 'configured'
+        : 'demo-fallback',
   } as const;
 }

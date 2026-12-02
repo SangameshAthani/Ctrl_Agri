@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { useFirebase } from '@/components/firebase/FirebaseProvider';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -91,6 +92,7 @@ function OnboardingWizardInner({
   initialState: DemoWorkspaceState;
   onComplete: () => void;
 }) {
+  const { user: firebaseUser, syncWorkspaceNow } = useFirebase();
   const draft = initialState.onboardingDraft;
   const savedProfile = initialState.profile;
 
@@ -104,13 +106,22 @@ function OnboardingWizardInner({
 
   // Step 1: Profile
   const [name, setName] = useState(
-    draft?.profile?.name ?? savedProfile?.name ?? '',
+    draft?.profile?.name ??
+      savedProfile?.name ??
+      firebaseUser?.displayName ??
+      '',
   );
   const [contactType, setContactType] = useState<AuthContactType>(
-    draft?.profile?.contactType ?? savedProfile?.contactType ?? 'phone',
+    draft?.profile?.contactType ??
+      savedProfile?.contactType ??
+      (firebaseUser?.email ? 'email' : 'phone'),
   );
   const [contactValue, setContactValue] = useState(
-    draft?.profile?.contactValue ?? savedProfile?.contactValue ?? '',
+    draft?.profile?.contactValue ??
+      savedProfile?.contactValue ??
+      firebaseUser?.email ??
+      firebaseUser?.phoneNumber ??
+      '',
   );
   const [village, setVillage] = useState(
     draft?.profile?.village ?? savedProfile?.village ?? '',
@@ -195,7 +206,7 @@ function OnboardingWizardInner({
     notifyDemoStoreChanged();
     if (showBanner) {
       setDraftSavedNotice(
-        'Progress saved in this browser. You can safely close and resume later.',
+        'Progress saved. You can safely close and resume anytime.',
       );
     }
     return true;
@@ -204,11 +215,11 @@ function OnboardingWizardInner({
   function handleRequestLocation() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setLocationStatus(
-        'Location is not supported by this browser. Please enter village, district, and state manually.',
+        'GPS location is not supported by this browser. Please enter village, district, and state manually.',
       );
       return;
     }
-    setLocationStatus('Requesting optional device location...');
+    setLocationStatus('Detecting GPS coordinates...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setCoordinates({
@@ -217,7 +228,7 @@ function OnboardingWizardInner({
           capturedAt: new Date().toISOString(),
         });
         setLocationStatus(
-          `Optional coordinates saved (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}).`,
+          `GPS coordinates captured (${pos.coords.latitude.toFixed(3)}°N, ${pos.coords.longitude.toFixed(3)}°E).`,
         );
       },
       () => {
@@ -340,6 +351,9 @@ function OnboardingWizardInner({
     }
 
     notifyDemoStoreChanged();
+    if (firebaseUser) {
+      void syncWorkspaceNow();
+    }
     onComplete();
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -354,9 +368,9 @@ function OnboardingWizardInner({
     setStep(1);
     setResumedAt(null);
     setErrors({});
-    setName('');
-    setContactType('phone');
-    setContactValue('');
+    setName(firebaseUser?.displayName ?? '');
+    setContactType(firebaseUser?.email ? 'email' : 'phone');
+    setContactValue(firebaseUser?.email ?? firebaseUser?.phoneNumber ?? '');
     setVillage('');
     setDistrict('');
     setStateName('');
@@ -375,24 +389,19 @@ function OnboardingWizardInner({
 
   return (
     <div className="space-y-5">
-      <Alert tone="info" title="Demo Local Storage Only">
-        Your onboarding progress is saved locally in this browser so you can
-        resume anytime. It is not stored on a remote server yet.
-      </Alert>
-
       {resumedAt && (
-        <Alert tone="success" title={`Resumed saved draft (${resumedAt})`}>
+        <Alert tone="success" title={`Resumed saved setup (${resumedAt})`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>You can continue where you left off or start over.</span>
             <Button variant="outline" onClick={handleStartFresh}>
-              Start Fresh
+              Reset Form
             </Button>
           </div>
         </Alert>
       )}
 
       {draftSavedNotice && (
-        <Alert tone="success" title="Draft Saved">
+        <Alert tone="success" title="Progress Saved">
           {draftSavedNotice}
         </Alert>
       )}
@@ -467,7 +476,7 @@ function OnboardingWizardInner({
         <Card>
           <CardHeader
             title="Step 1: Farmer Profile"
-            description="Only essential details needed to personalize crop schedules and local weather."
+            description="Enter your contact and location details to personalize crop schedules and hyper-local weather advisories."
           />
           <form
             className="mt-5 space-y-4"
@@ -481,7 +490,7 @@ function OnboardingWizardInner({
               label="Full Name *"
               name="name"
               autoComplete="name"
-              placeholder="e.g., Asha Devi"
+              placeholder="Enter your full name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               error={errors.name}
@@ -489,7 +498,7 @@ function OnboardingWizardInner({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Select
-                label="Contact Method (Auth Provider) *"
+                label="Contact Method *"
                 value={contactType}
                 onChange={(e) => {
                   setContactType(e.target.value as AuthContactType);
@@ -508,8 +517,8 @@ function OnboardingWizardInner({
                 autoComplete={contactType === 'phone' ? 'tel' : 'email'}
                 placeholder={
                   contactType === 'phone'
-                    ? 'e.g., +91 98765 43210'
-                    : 'e.g., farmer@example.com'
+                    ? 'Enter 10-digit mobile number'
+                    : 'Enter your email address'
                 }
                 value={contactValue}
                 onChange={(e) => setContactValue(e.target.value)}
@@ -521,7 +530,7 @@ function OnboardingWizardInner({
               <Input
                 label="Village / Town *"
                 name="village"
-                placeholder="e.g., Pimpalgaon"
+                placeholder="Enter village or town"
                 value={village}
                 onChange={(e) => setVillage(e.target.value)}
                 error={errors.village}
@@ -529,7 +538,7 @@ function OnboardingWizardInner({
               <Input
                 label="District *"
                 name="district"
-                placeholder="e.g., Nashik"
+                placeholder="e.g., Bengaluru Rural, Mandya, Dharwad"
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
                 error={errors.district}
@@ -537,7 +546,7 @@ function OnboardingWizardInner({
               <Input
                 label="State *"
                 name="state"
-                placeholder="e.g., Maharashtra"
+                placeholder="e.g., Karnataka"
                 value={stateName}
                 onChange={(e) => setStateName(e.target.value)}
                 error={errors.state}
@@ -554,12 +563,12 @@ function OnboardingWizardInner({
 
             <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-4">
               <p className="text-sm font-semibold text-[var(--color-ink)]">
-                Optional Device Location
+                GPS Field Location (Recommended for Microclimate Weather)
               </p>
               <p className="mt-1 text-xs leading-5 text-[var(--color-ink-muted)]">
-                We only request GPS location if you choose to share it, solely
-                to improve local weather advisories. Manual village/district
-                entry above works completely fine on its own.
+                Share your field’s GPS coordinates for exact Open-Meteo
+                temperature, humidity, wind speed, and leaf wetness risk at your
+                plot.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <Button
@@ -567,7 +576,7 @@ function OnboardingWizardInner({
                   variant="outline"
                   onClick={handleRequestLocation}
                 >
-                  Use Current Location (Optional)
+                  Use GPS Location
                 </Button>
                 {coordinates && (
                   <Button
@@ -575,7 +584,7 @@ function OnboardingWizardInner({
                     variant="ghost"
                     onClick={() => {
                       setCoordinates(undefined);
-                      setLocationStatus('Optional coordinates cleared.');
+                      setLocationStatus('GPS coordinates cleared.');
                     }}
                   >
                     Clear Coordinates
@@ -624,9 +633,9 @@ function OnboardingWizardInner({
             noValidate
           >
             <Input
-              label="Farm Name or Nickname *"
+              label="Farm Name or Plot Label *"
               name="farmName"
-              placeholder="e.g., North Plot or Canal Field"
+              placeholder="e.g., Main Field or Canal Plot"
               value={farmName}
               onChange={(e) => setFarmName(e.target.value)}
               error={errors.name}
@@ -746,7 +755,7 @@ function OnboardingWizardInner({
               <Input
                 label="Variety (if known)"
                 name="variety"
-                placeholder="e.g., Arka Rakshak, Swarna, Bt Hybrid"
+                placeholder="e.g., Arka Rakshak, Swarna, Hybrid"
                 value={variety}
                 onChange={(e) => setVariety(e.target.value)}
                 hint="Optional — leave blank if unsure."
@@ -797,7 +806,7 @@ function OnboardingWizardInner({
                 </Button>
               </div>
               <Button type="submit" variant="primary" size="lg">
-                Finish Setup (Save Locally)
+                Finish Setup &amp; Open Workspace
               </Button>
             </div>
           </form>
@@ -809,10 +818,11 @@ function OnboardingWizardInner({
 
 export function OnboardingWizard() {
   const snapshot = useDemoWorkspace();
+  const { user: firebaseUser } = useFirebase();
   const [completed, setCompleted] = useState(false);
 
   if (!snapshot.hydrated) {
-    return <LoadingState label="Checking for saved onboarding progress..." />;
+    return <LoadingState label="Loading your farm setup..." />;
   }
 
   if (!snapshot.ok) {
@@ -829,22 +839,21 @@ export function OnboardingWizard() {
     return (
       <Card>
         <CardHeader
-          title="Onboarding Complete (Demo Local Storage)"
-          description="Your farmer profile, farm, and first crop cycle are saved in this browser."
-          action={<StatusBadge tone="success">Saved Locally</StatusBadge>}
+          title="Farm & Crop Cycle Setup Complete"
+          description="Your farmer profile, farm plot, and first crop cycle are ready."
+          action={
+            <StatusBadge tone="success">
+              {firebaseUser ? 'Synced to Cloud' : 'Saved'}
+            </StatusBadge>
+          }
         />
         <div className="mt-4 space-y-4">
-          <Alert tone="info" title="Demo Persistence Notice">
-            Data is stored only in your browser’s local storage for this demo.
-            Server-side storage will be enabled once authentication and
-            PostgreSQL are connected.
-          </Alert>
           <div className="flex flex-wrap gap-3">
             <Link href="/dashboard">
               <Button variant="primary">Open Farmer Dashboard</Button>
             </Link>
             <Link href="/farms">
-              <Button variant="secondary">View Saved Farms</Button>
+              <Button variant="secondary">View Farms</Button>
             </Link>
             <Link href="/crop-cycles">
               <Button variant="outline">View Crop Cycles</Button>

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -31,12 +30,12 @@ export function FarmDetailView({ farmId }: { farmId: string }) {
             { label: 'Farms', href: '/farms' },
             { label: farmId },
           ]}
-          title="Farm Not Found Locally"
-          description="No matching farm was found in this browser’s local storage."
+          title="Farm Not Found"
+          description="No matching farm was found in your workspace."
         />
         <EmptyState
-          title={`Farm "${farmId}" is not saved locally`}
-          description="Return to Farms or set up a farm through onboarding."
+          title={`Farm "${farmId}" was not found`}
+          description="Return to Farms or set up a new farm plot."
           action={
             <div className="flex flex-wrap justify-center gap-3">
               <Link href="/farms">
@@ -62,13 +61,8 @@ export function FarmDetailView({ farmId }: { farmId: string }) {
         ]}
         title={farm.name}
         description={formatAreaWithNormalized(farm.area, farm.areaUnit)}
-        actions={<StatusBadge tone="info">Saved Locally</StatusBadge>}
+        actions={<StatusBadge tone="success">Active Plot</StatusBadge>}
       />
-
-      <Alert tone="info" title="Demo Local Storage">
-        Farm details are stored locally in this browser until PostgreSQL is
-        connected.
-      </Alert>
 
       <Card>
         <CardHeader

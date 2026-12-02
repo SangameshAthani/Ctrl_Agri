@@ -24,8 +24,13 @@ export async function GET(request: Request) {
     const db = getDb();
     if (!db) {
       return NextResponse.json(
-        { error: 'Database not configured (DATABASE_URL missing).' },
-        { status: 503 },
+        {
+          items: [],
+          limit,
+          offset,
+          mode: 'local-fallback',
+        },
+        { status: 200 },
       );
     }
 
@@ -43,7 +48,10 @@ export async function GET(request: Request) {
       userId: auth.session.userId,
     });
 
-    return NextResponse.json({ items: rows, limit, offset }, { status: 200 });
+    return NextResponse.json(
+      { items: rows, limit, offset, mode: 'database' },
+      { status: 200 },
+    );
   } catch (error) {
     logApiError({
       method: 'GET',
@@ -62,28 +70,48 @@ export async function POST(request: Request) {
   const auth = requireAuth(request);
   if (!auth.ok) return auth.response;
 
+  let body: unknown;
   try {
-    const body = await request.json();
-    const parsed = CreateFarmBodySchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Invalid farm payload.', issues: parsed.error.issues },
-        { status: 400 },
-      );
-    }
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid JSON request body.' },
+      { status: 400 },
+    );
+  }
 
-    const db = getDb();
-    if (!db) {
-      return NextResponse.json(
-        { error: 'Database not configured (DATABASE_URL missing).' },
-        { status: 503 },
-      );
-    }
+  const parsed = CreateFarmBodySchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Invalid farm payload.', issues: parsed.error.issues },
+      { status: 400 },
+    );
+  }
 
+  try {
     const areaSqMeters = normalizeAreaToSqMeters(
       parsed.data.area,
       parsed.data.areaUnit,
     );
+
+    const db = getDb();
+    if (!db) {
+      return NextResponse.json(
+        {
+          item: {
+            id: `farm-${Date.now().toString(36)}`,
+            farmerId: auth.session.userId,
+            name: parsed.data.name,
+            area: parsed.data.area,
+            areaUnit: parsed.data.areaUnit,
+            areaSqMeters,
+            createdAt: new Date().toISOString(),
+          },
+          mode: 'local-fallback',
+        },
+        { status: 201 },
+      );
+    }
 
     const [created] = await db
       .insert(farms)
@@ -96,7 +124,10 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    return NextResponse.json({ item: created }, { status: 201 });
+    return NextResponse.json(
+      { item: created, mode: 'database' },
+      { status: 201 },
+    );
   } catch (error) {
     logApiError({
       method: 'POST',

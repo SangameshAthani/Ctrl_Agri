@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Farmer profile details including contact method, village, district, state, and preferred language.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farmer owning this profile.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the farmer.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "contactType": {
+          "type": "string",
+          "description": "Contact method type.",
+          "enum": ["phone", "email"],
+          "minLength": 5,
+          "maxLength": 5
+        },
+        "contactValue": {
+          "type": "string",
+          "description": "Phone number or email address.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "village": {
+          "type": "string",
+          "description": "Village or town name.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "district": {
+          "type": "string",
+          "description": "District name.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "state": {
+          "type": "string",
+          "description": "State name.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "Preferred UI language code.",
+          "enum": ["en", "hi", "kn", "mr", "te", "ta"],
+          "minLength": 2,
+          "maxLength": 5
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "contactType",
+        "contactValue",
+        "village",
+        "district",
+        "state",
+        "preferredLanguage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Farm": {
+      "title": "Farm",
+      "description": "A farm plot belonging to an authenticated farmer.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farm owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Recognizable name or nickname of the farm plot.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "area": {
+          "type": "number",
+          "description": "Positive land area value."
+        },
+        "areaUnit": {
+          "type": "string",
+          "description": "Unit of land measurement.",
+          "enum": ["acres", "guntas", "hectares"],
+          "minLength": 5,
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the farm was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the farm was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "area",
+        "areaUnit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CropCycle": {
+      "title": "CropCycle",
+      "description": "An active or historical Karnataka crop cycle linked to a farm.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farmer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "farmId": {
+          "type": "string",
+          "description": "ID of the parent Farm document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "crop": {
+          "type": "string",
+          "description": "Supported Karnataka crop identifier.",
+          "enum": [
+            "tomato",
+            "rice",
+            "cotton",
+            "maize",
+            "jowar",
+            "ragi",
+            "wheat",
+            "sugarcane",
+            "tobacco",
+            "groundnut",
+            "soybean",
+            "tur-dal",
+            "pea",
+            "coffee",
+            "arecanut",
+            "coconut",
+            "black-pepper",
+            "cardamom",
+            "turmeric",
+            "ginger",
+            "chilli",
+            "chilli-byadgi",
+            "chilli-green",
+            "chilli-birds-eye",
+            "capsicum",
+            "onion",
+            "garlic",
+            "potato",
+            "sweet-potato",
+            "sweet-corn",
+            "brinjal",
+            "mango",
+            "grapes",
+            "pomegranate",
+            "banana",
+            "rose",
+            "jasmine",
+            "chrysanthemum",
+            "marigold",
+            "gerbera"
+          ],
+          "minLength": 3,
+          "maxLength": 24
+        },
+        "variety": {
+          "type": "string",
+          "description": "Optional crop variety name (empty string if unspecified).",
+          "maxLength": 80
+        },
+        "sowingDate": {
+          "type": "string",
+          "description": "Sowing or transplanting date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "soilType": {
+          "type": "string",
+          "description": "Soil type (empty string if unspecified).",
+          "maxLength": 40
+        },
+        "irrigationMethod": {
+          "type": "string",
+          "description": "Irrigation method (empty string if unspecified).",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the crop cycle was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the crop cycle was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "farmId",
+        "crop",
+        "variety",
+        "sowingDate",
+        "soilType",
+        "irrigationMethod",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScoutingVisit": {
+      "title": "ScoutingVisit",
+      "description": "A plant/leaf scouting check record with 1-6 sample metadata count and review flags.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the farmer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cycleId": {
+          "type": "string",
+          "description": "ID of the parent CropCycle document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visitDate": {
+          "type": "string",
+          "description": "Visit date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "visitNotes": {
+          "type": "string",
+          "description": "Optional field observation notes.",
+          "maxLength": 500
+        },
+        "validSampleCount": {
+          "type": "number",
+          "description": "Number of valid leaf/plant photos (1 to 6)."
+        },
+        "analysisStatus": {
+          "type": "string",
+          "description": "AI analysis status flag.",
+          "enum": ["not-connected", "ai-analyzed", "pending-review"],
+          "minLength": 11,
+          "maxLength": 20
+        },
+        "expertReviewRequested": {
+          "type": "boolean",
+          "description": "Whether the farmer requested human agronomist review."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the visit was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the visit was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "cycleId",
+        "visitDate",
+        "visitNotes",
+        "validSampleCount",
+        "analysisStatus",
+        "expertReviewRequested",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Read-only admin membership marker document.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "minLength": 5,
+          "maxLength": 5
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Farmer PII & profile records, isolated strictly to the profile owner or admin."
+    },
+    "/farms/{farmId}": {
+      "schema": { "$ref": "#/entities/Farm" },
+      "description": "Farm land records owned by authenticated farmers."
+    },
+    "/cropCycles/{cycleId}": {
+      "schema": { "$ref": "#/entities/CropCycle" },
+      "description": "Karnataka crop cycles linked to a valid Farm owned by the farmer."
+    },
+    "/scoutingVisits/{visitId}": {
+      "schema": { "$ref": "#/entities/ScoutingVisit" },
+      "description": "Weekly scouting visit summaries linked to a valid CropCycle owned by the farmer."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator lookup collection."
+    }
+  }
+}

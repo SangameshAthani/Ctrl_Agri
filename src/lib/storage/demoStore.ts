@@ -1,11 +1,12 @@
-import { addDaysIsoDate, getTodayIsoDate } from '@/lib/agronomy/das';
 import type { TaskReminderState } from '@/lib/agronomy/reminders';
+export type { TaskReminderState } from '@/lib/agronomy/reminders';
 import type { ScoutingVisitRecord } from '@/lib/agronomy/scouting';
 import type {
   CropCycleRecord,
   FarmerProfile,
   FarmRecord,
 } from '@/lib/schemas/onboarding';
+import type { SupportedCrop } from '@/types/crop';
 
 const STORAGE_KEY = 'ctrl_agri_demo_workspace_v1';
 
@@ -15,8 +16,8 @@ export interface WeeklyScoutingReportSummary {
   visitDate: string;
   samplesCount: number;
   summary: string;
-  trendLabel: 'Stable (Demo)' | 'Watch Closely (Demo)' | 'First Visit';
-  isDemoData: true;
+  trendLabel: 'Stable' | 'Watch Closely' | 'First Visit';
+  isDemoData?: boolean;
 }
 
 export interface OnboardingDraft {
@@ -37,7 +38,7 @@ export interface OnboardingDraft {
     areaUnit?: 'acres' | 'guntas' | 'hectares';
   };
   cycle?: {
-    crop?: 'tomato' | 'rice' | 'cotton';
+    crop?: SupportedCrop;
     variety?: string;
     sowingDate?: string;
     soilType?: string;
@@ -83,85 +84,12 @@ export function createDemoId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}`;
 }
 
-export function createRealisticDemoWorkspace(
-  includePreviousReport = true,
-): DemoWorkspaceState {
-  const today = getTodayIsoDate();
-  const sowingDate = addDaysIsoDate(today, -28) ?? '2026-11-02';
-  const lastVisitDate = addDaysIsoDate(today, -7) ?? '2026-11-23';
+export function createEmptyWorkspace(): DemoWorkspaceState {
+  return { ...EMPTY_DEMO_STATE };
+}
 
-  return {
-    profile: {
-      name: 'Demo Farmer (Asha Devi)',
-      contactType: 'phone',
-      contactValue: '+91 98765 00000',
-      village: 'Demo Village',
-      district: 'Nashik',
-      state: 'Maharashtra',
-      preferredLanguage: 'en',
-    },
-    farms: [
-      {
-        id: 'demo-farm-1',
-        name: 'Demo North Plot',
-        area: 1.5,
-        areaUnit: 'acres',
-      },
-    ],
-    cropCycles: [
-      {
-        id: 'demo-cycle-tomato-1',
-        farmId: 'demo-farm-1',
-        crop: 'tomato',
-        variety: 'Arka Rakshak (Demo)',
-        sowingDate,
-        soilType: 'loamy',
-        irrigationMethod: 'drip',
-      },
-    ],
-    weeklyReports: includePreviousReport
-      ? [
-          {
-            id: 'demo-report-1',
-            cycleId: 'demo-cycle-tomato-1',
-            visitDate: lastVisitDate,
-            samplesCount: 6,
-            summary:
-              'Demo summary: 6 leaf samples recorded; AI analysis not connected.',
-            trendLabel: 'First Visit',
-            isDemoData: true,
-          },
-        ]
-      : [],
-    scoutingVisits: includePreviousReport
-      ? [
-          {
-            id: 'demo-visit-1',
-            cycleId: 'demo-cycle-tomato-1',
-            visitDate: lastVisitDate,
-            visitNotes: 'Demo baseline visit along North Plot drip rows.',
-            samples: [1, 2, 3, 4, 5, 6].map((slot) => ({
-              slot,
-              status: 'ready' as const,
-              fileName: `demo-leaf-${slot}.jpg`,
-              mimeType: 'image/jpeg',
-              width: 1200,
-              height: 900,
-              qualityNote: 'Good resolution (1200×900px) — Demo sample.',
-              fieldZone: slot <= 3 ? 'North Edge' : 'Center Row',
-            })),
-            validSampleCount: 6,
-            analysisStatus: 'not-connected',
-            createdAt: `${lastVisitDate}T09:00:00.000Z`,
-          },
-        ]
-      : [],
-    taskReminders: [],
-    checklistDoneKeys: [],
-    onboardingDraft: null,
-    onboardingCompleted: true,
-    isDemoSample: true,
-  };
+export function createRealisticDemoWorkspace(): DemoWorkspaceState {
+  return { ...EMPTY_DEMO_STATE };
 }
 
 export function loadDemoState(): StoreResult<DemoWorkspaceState> {
@@ -174,6 +102,13 @@ export function loadDemoState(): StoreResult<DemoWorkspaceState> {
       return { ok: true, data: EMPTY_DEMO_STATE };
     }
     const parsed = JSON.parse(raw) as Partial<DemoWorkspaceState>;
+
+    // Purge any legacy sample state from earlier preview sessions
+    if (parsed.isDemoSample === true) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return { ok: true, data: EMPTY_DEMO_STATE };
+    }
+
     return {
       ok: true,
       data: {
@@ -194,7 +129,7 @@ export function loadDemoState(): StoreResult<DemoWorkspaceState> {
           : [],
         onboardingDraft: parsed.onboardingDraft ?? null,
         onboardingCompleted: Boolean(parsed.onboardingCompleted),
-        isDemoSample: Boolean(parsed.isDemoSample),
+        isDemoSample: false,
       },
     };
   } catch {

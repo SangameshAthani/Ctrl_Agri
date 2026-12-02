@@ -1,0 +1,316 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'sangmeshathani6@gmail.com'
+      );
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'contactType',
+          'contactValue',
+          'village',
+          'district',
+          'state',
+          'preferredLanguage',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'contactType',
+          'contactValue',
+          'village',
+          'district',
+          'state',
+          'preferredLanguage',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.contactType is string && data.contactType.size() == 5 && data.contactType in ['phone', 'email'] &&
+        data.contactValue is string && data.contactValue.size() >= 3 && data.contactValue.size() <= 120 &&
+        data.village is string && data.village.size() >= 2 && data.village.size() <= 80 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 80 &&
+        data.state is string && data.state.size() >= 2 && data.state.size() <= 80 &&
+        data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 5 &&
+        data.preferredLanguage in ['en', 'hi', 'kn', 'mr', 'te', 'ta'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFarm(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'area',
+          'areaUnit',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'area',
+          'areaUnit',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        (data.area is int || data.area is float) && data.area > 0 && data.area <= 10000 &&
+        data.areaUnit is string && data.areaUnit.size() >= 5 && data.areaUnit.size() <= 10 &&
+        data.areaUnit in ['acres', 'guntas', 'hectares'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCropCycle(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'farmId',
+          'crop',
+          'variety',
+          'sowingDate',
+          'soilType',
+          'irrigationMethod',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'farmId',
+          'crop',
+          'variety',
+          'sowingDate',
+          'soilType',
+          'irrigationMethod',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.farmId is string && isValidId(data.farmId) &&
+        data.crop is string && data.crop.size() >= 3 && data.crop.size() <= 24 &&
+        data.crop in [
+          'tomato', 'rice', 'cotton', 'maize', 'jowar', 'ragi', 'wheat',
+          'sugarcane', 'tobacco', 'groundnut', 'soybean', 'tur-dal', 'pea',
+          'coffee', 'arecanut', 'coconut', 'black-pepper', 'cardamom',
+          'turmeric', 'ginger', 'chilli', 'chilli-byadgi', 'chilli-green',
+          'chilli-birds-eye', 'capsicum', 'onion', 'garlic', 'potato',
+          'sweet-potato', 'sweet-corn', 'brinjal', 'mango', 'grapes',
+          'pomegranate', 'banana', 'rose', 'jasmine', 'chrysanthemum',
+          'marigold', 'gerbera'
+        ] &&
+        data.variety is string && data.variety.size() <= 80 &&
+        data.sowingDate is string && data.sowingDate.size() == 10 && data.sowingDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.soilType is string && data.soilType.size() <= 40 &&
+        data.irrigationMethod is string && data.irrigationMethod.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidScoutingVisit(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'cycleId',
+          'visitDate',
+          'visitNotes',
+          'validSampleCount',
+          'analysisStatus',
+          'expertReviewRequested',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'cycleId',
+          'visitDate',
+          'visitNotes',
+          'validSampleCount',
+          'analysisStatus',
+          'expertReviewRequested',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.cycleId is string && isValidId(data.cycleId) &&
+        data.visitDate is string && data.visitDate.size() == 10 && data.visitDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.visitNotes is string && data.visitNotes.size() <= 500 &&
+        data.validSampleCount is int && data.validSampleCount >= 1 && data.validSampleCount <= 6 &&
+        data.analysisStatus is string && data.analysisStatus.size() >= 11 && data.analysisStatus.size() <= 20 &&
+        data.analysisStatus in ['not-connected', 'ai-analyzed', 'pending-review'] &&
+        data.expertReviewRequested is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. User Profiles (PII Isolated — No list access)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) && (
+          (
+            request.auth.uid == userId &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'contactType',
+              'contactValue',
+              'village',
+              'district',
+              'state',
+              'preferredLanguage',
+              'updatedAt'
+            ])
+          ) || isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // 2. Farms
+    match /farms/{farmId} {
+      allow get: if isSignedIn() && isValidId(farmId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(farmId) &&
+        isValidFarm(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(incoming().ownerId));
+      allow update: if isVerifiedUser() &&
+        isValidId(farmId) &&
+        isValidFarm(incoming()) && (
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'area',
+              'areaUnit',
+              'updatedAt'
+            ])
+          ) || isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(farmId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 3. Crop Cycles
+    match /cropCycles/{cycleId} {
+      allow get: if isSignedIn() && isValidId(cycleId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(cycleId) &&
+        isValidCropCycle(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/farms/$(incoming().farmId)) &&
+        get(/databases/$(database)/documents/farms/$(incoming().farmId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser() &&
+        isValidId(cycleId) &&
+        isValidCropCycle(incoming()) && (
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().farmId == existing().farmId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'crop',
+              'variety',
+              'sowingDate',
+              'soilType',
+              'irrigationMethod',
+              'updatedAt'
+            ])
+          ) || isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(cycleId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 4. Scouting Visits
+    match /scoutingVisits/{visitId} {
+      allow get: if isSignedIn() && isValidId(visitId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(visitId) &&
+        isValidScoutingVisit(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/cropCycles/$(incoming().cycleId)) &&
+        get(/databases/$(database)/documents/cropCycles/$(incoming().cycleId)).data.ownerId == request.auth.uid;
+      allow update: if isVerifiedUser() &&
+        isValidId(visitId) &&
+        isValidScoutingVisit(incoming()) && (
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().cycleId == existing().cycleId &&
+            incoming().visitDate == existing().visitDate &&
+            incoming().validSampleCount == existing().validSampleCount &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'visitNotes',
+              'analysisStatus',
+              'expertReviewRequested',
+              'updatedAt'
+            ])
+          ) || isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(visitId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 5. Trusted Admins Lookup
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

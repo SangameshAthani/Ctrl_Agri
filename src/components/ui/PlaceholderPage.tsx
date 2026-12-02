@@ -45,14 +45,13 @@ export function PlaceholderPage({
         description={description}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone="info">Demo-Only Shell</StatusBadge>
             <StatusBadge tone="neutral">{phaseLabel}</StatusBadge>
           </div>
         }
       />
 
       {demoNote && (
-        <Alert tone="info" title="Demo-Only Placeholder">
+        <Alert tone="info" title="Workspace Notice">
           {demoNote}
         </Alert>
       )}

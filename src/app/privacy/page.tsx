@@ -10,26 +10,27 @@ export default function PrivacyPage() {
     <AppShell workspace="public">
       <PageHeader
         breadcrumbs={[{ label: 'Ctrl_Agri', href: '/' }, { label: 'Privacy' }]}
-        title="Privacy Policy (Placeholder)"
-        description="Draft overview of how farm records and scouting photos will be handled."
+        title="Privacy Policy"
+        description="How farm records, location coordinates, and scouting photos are protected in Ctrl_Agri."
       />
-      <Alert tone="warning" title="Legal Placeholder">
-        This is a placeholder document for development and must be reviewed
-        before public launch.
+      <Alert tone="info" title="Farmer Data Ownership & Isolation">
+        Your farm profile, crop cycles, and scouting history are isolated to your
+        authenticated account and protected by strict Cloud Firestore security
+        rules.
       </Alert>
       <Card>
-        <CardHeader title="Planned Data Principles" />
+        <CardHeader title="Data Protection Principles" />
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-[var(--color-ink-muted)]">
-          <li>Farm details and crop photos belong to the farmer account.</li>
+          <li>Farm details and crop photos belong to your farmer account.</li>
           <li>Private API keys and credentials are never stored in browser code.</li>
-          <li>Uploaded plant images are stored in private object storage with signed access.</li>
+          <li>Uploaded plant images are processed solely for agronomic diagnosis and weekly crop history comparison.</li>
         </ul>
         <div className="mt-5 flex flex-wrap gap-3">
           <Link href="/">
             <Button variant="outline">Back to Overview</Button>
           </Link>
           <Link href="/terms">
-            <Button variant="ghost">View Terms Placeholder</Button>
+            <Button variant="ghost">View Terms of Use</Button>
           </Link>
         </div>
       </Card>

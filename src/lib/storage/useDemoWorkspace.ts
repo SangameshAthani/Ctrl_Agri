@@ -58,6 +58,19 @@ export function notifyDemoStoreChanged() {
   cachedSnapshot = null;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(DEMO_STORE_EVENT));
+    void import('@/lib/firebase/client')
+      .then(({ auth, syncWorkspaceToFirestore }) => {
+        if (auth.currentUser) {
+          const current = loadDemoState();
+          if (current.ok && current.data.profile) {
+            return syncWorkspaceToFirestore(auth.currentUser, current.data);
+          }
+        }
+        return undefined;
+      })
+      .catch((err) => {
+        console.error('Background Firestore sync error:', err);
+      });
   }
 }
 

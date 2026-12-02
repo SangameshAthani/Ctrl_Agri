@@ -52,7 +52,7 @@ describe('onboarding schemas', () => {
     expect(zeroArea.success).toBe(false);
   });
 
-  it('validates crop cycle for tomato, rice, and cotton', () => {
+  it('validates crop cycle across all 40 Karnataka dataset crops and rejects unsupported crops', () => {
     const result = CropCycleSchema.safeParse({
       id: 'cycle-1',
       farmId: 'farm-1',
@@ -64,10 +64,18 @@ describe('onboarding schemas', () => {
     });
     expect(result.success).toBe(true);
 
-    const invalidCrop = CropCycleSchema.safeParse({
+    const wheatCycle = CropCycleSchema.safeParse({
       id: 'cycle-2',
       farmId: 'farm-1',
       crop: 'wheat',
+      sowingDate: '2026-11-01',
+    });
+    expect(wheatCycle.success).toBe(true);
+
+    const invalidCrop = CropCycleSchema.safeParse({
+      id: 'cycle-3',
+      farmId: 'farm-1',
+      crop: 'dragonfruit-unknown',
       sowingDate: '2026-11-01',
     });
     expect(invalidCrop.success).toBe(false);

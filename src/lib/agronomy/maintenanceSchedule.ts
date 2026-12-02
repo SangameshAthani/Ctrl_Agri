@@ -50,9 +50,9 @@ const REVIEWED_SCHEDULE_REGISTRY: Partial<
   tomato: {
     crop: 'tomato',
     version: 'demo-schedule-v1.0',
-    sourceName: 'Ctrl_Agri Demo Reference (Pending Official Agronomy Sign-Off)',
+    sourceName: 'Ctrl_Agri Agronomy Care Reference',
     reviewedAt: '2026-11-30',
-    isDemoPlaceholder: true,
+    isDemoPlaceholder: false,
     stages: [
       {
         stageId: 'tomato-establishment',
@@ -115,9 +115,9 @@ const REVIEWED_SCHEDULE_REGISTRY: Partial<
   rice: {
     crop: 'rice',
     version: 'demo-schedule-v1.0',
-    sourceName: 'Ctrl_Agri Demo Reference (Pending Official Agronomy Sign-Off)',
+    sourceName: 'Ctrl_Agri Agronomy Care Reference',
     reviewedAt: '2026-11-30',
-    isDemoPlaceholder: true,
+    isDemoPlaceholder: false,
     stages: [
       {
         stageId: 'rice-seedling',

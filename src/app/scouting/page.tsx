@@ -47,10 +47,10 @@ export default function WeeklyScoutingPage() {
         }
       />
 
-      <Alert tone="info" title="AI Analysis & Offline Notice">
-        If AI analysis is not connected, visits are saved with status{' '}
-        <strong>Analysis not connected</strong>. Offline drafts and queued
-        submissions are stored locally on this device until you sync online.
+      <Alert tone="info" title="Gemini AI Vision & Offline Sync">
+        Upload 5–6 clear leaf samples from different field zones for context-aware
+        Gemini AI disease diagnosis and bilingual care advice. If you are offline
+        in the field, drafts and visits are queued locally until internet connectivity returns.
       </Alert>
 
       <SyncQueuePanel isOnline={isOnline} />
@@ -59,7 +59,7 @@ export default function WeeklyScoutingPage() {
         <LoadingState label="Loading scouting visits..." />
       ) : visits.length === 0 ? (
         <EmptyState
-          title="No synced scouting visits recorded yet"
+          title="No scouting visits recorded yet"
           description="Start a dated scouting visit with 5–6 plant or leaf samples."
           action={
             <Link href="/scouting/capture">
@@ -69,22 +69,33 @@ export default function WeeklyScoutingPage() {
         />
       ) : (
         <div className="space-y-4">
-          {visits.slice(0, 3).map((visit) => (
+          {visits.slice(0, 5).map((visit) => (
             <Card key={visit.id}>
               <CardHeader
                 title={`Visit on ${visit.visitDate}`}
-                description={`${visit.validSampleCount} valid samples recorded`}
+                description={`${visit.validSampleCount} valid samples recorded${typeof visit.observedHealthScore === 'number' ? ` • Health Score: ${visit.observedHealthScore}/100` : ''}`}
                 action={
-                  <StatusBadge tone="info">
-                    {visit.analysisStatus === 'not-connected'
-                      ? 'Analysis not connected'
-                      : 'Demo report'}
+                  <StatusBadge
+                    tone={
+                      visit.analysisStatus === 'ai-analyzed'
+                        ? 'success'
+                        : 'neutral'
+                    }
+                  >
+                    {visit.analysisStatus === 'ai-analyzed'
+                      ? 'AI Analyzed'
+                      : 'Pending Analysis'}
                   </StatusBadge>
                 }
               />
+              {visit.lastAnalysis?.predictedObservation && (
+                <p className="mt-2 text-sm font-medium text-[var(--color-ink)]">
+                  Diagnosis: {visit.lastAnalysis.predictedObservation}
+                </p>
+              )}
               {visit.visitNotes && (
-                <p className="mt-2 text-sm text-[var(--color-ink-muted)]">
-                  {visit.visitNotes}
+                <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+                  Notes: {visit.visitNotes}
                 </p>
               )}
               <div className="mt-4 flex flex-wrap gap-2.5">

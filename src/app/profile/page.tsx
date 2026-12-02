@@ -76,30 +76,31 @@ function ProfileForm({
     const res = saveDemoState({
       ...storeState,
       profile: parsed.data,
+      isDemoSample: false,
     });
     if (!res.ok) {
       onError(res.error);
       return;
     }
     notifyDemoStoreChanged();
-    onSaveMessage('Profile updated in browser local storage (demo-only).');
+    onSaveMessage('Profile updated and synced to your farm workspace.');
   }
 
-  function handleClearDemoData() {
+  function handleClearWorkspaceData() {
     const res = clearDemoState();
     if (!res.ok) {
       onError(res.error);
       return;
     }
     notifyDemoStoreChanged();
-    onSaveMessage('Cleared local demo profile, farms, and crop cycles.');
+    onSaveMessage('Cleared workspace profile, farms, and crop cycles on this device.');
   }
 
   return (
     <Card>
       <CardHeader
-        title="Saved Profile Details"
-        description="Edit any field below and save locally."
+        title="Farmer Profile Details"
+        description="Edit your contact, village, district, state, and preferred language."
       />
       <form
         className="mt-4 space-y-4"
@@ -161,11 +162,11 @@ function ProfileForm({
           options={PREFERRED_LANGUAGES}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
-          <Button type="button" variant="outline" onClick={handleClearDemoData}>
-            Reset Local Demo Data
+          <Button type="button" variant="outline" onClick={handleClearWorkspaceData}>
+            Reset Device Workspace
           </Button>
           <Button type="submit" variant="primary">
-            Save Profile Locally
+            Save Profile
           </Button>
         </div>
       </form>
@@ -191,13 +192,8 @@ export default function ProfileSettingsPage() {
         ]}
         title="Farmer Profile & Settings"
         description="Update your contact info, location, and preferred language."
-        actions={<StatusBadge tone="info">Demo Local Storage Only</StatusBadge>}
+        actions={<StatusBadge tone="success">Active Profile</StatusBadge>}
       />
-
-      <Alert tone="info" title="Local Demo Persistence">
-        Changes here are saved only in your browser’s local storage. Server
-        storage will be enabled once authentication and PostgreSQL are connected.
-      </Alert>
 
       {errorToShow && <ErrorState description={errorToShow} />}
       {saveMessage && (

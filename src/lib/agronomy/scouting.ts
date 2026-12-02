@@ -25,9 +25,11 @@ export interface ScoutingSampleItem {
   observationNote?: string;
   /** Small preview data URL for local session display only (not persisted if oversized). */
   previewUrl?: string;
+  /** Compact base64 JPEG payload for AI vision analysis during session submission. */
+  imageBase64?: string;
 }
 
-export type AnalysisStatus = 'not-connected' | 'demo-only';
+export type AnalysisStatus = 'not-connected' | 'demo-only' | 'ai-analyzed';
 
 export type TrendLabel =
   | 'Improving'

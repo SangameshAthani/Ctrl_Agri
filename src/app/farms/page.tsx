@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { Alert } from '@/components/ui/Alert';
 import { AppShell } from '@/components/ui/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -25,25 +24,20 @@ export default function FarmsPage() {
         description="Manage your farm locations, land area, and linked crop cycles."
         actions={
           <Link href="/create-account">
-            <Button variant="primary">Add Farm via Onboarding</Button>
+            <Button variant="primary">Add Farm</Button>
           </Link>
         }
       />
-
-      <Alert tone="info" title="Demo Local Persistence">
-        Farms listed here are saved locally in your browser until backend
-        persistence is connected.
-      </Alert>
 
       {!snapshot.hydrated ? (
         <LoadingState label="Loading saved farms..." />
       ) : farms.length === 0 ? (
         <EmptyState
           title="No farms saved yet"
-          description="Complete onboarding to add your first farm with land area in acres, guntas, or hectares."
+          description="Set up your first farm with land area in acres, guntas, or hectares."
           action={
             <Link href="/create-account">
-              <Button variant="primary">Start Farmer Onboarding</Button>
+              <Button variant="primary">Add Farm</Button>
             </Link>
           }
         />
@@ -54,7 +48,7 @@ export default function FarmsPage() {
               <CardHeader
                 title={farm.name}
                 description={`${farm.area} ${farm.areaUnit}`}
-                action={<StatusBadge tone="success">Saved Locally</StatusBadge>}
+                action={<StatusBadge tone="success">Active Plot</StatusBadge>}
               />
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link href={`/farms/${farm.id}`}>
