@@ -95,7 +95,9 @@ export default function NewCropCyclePage() {
   const snapshot = useDemoWorkspace();
   const state = snapshot.ok ? snapshot.data : null;
 
-  const [crop, setCrop] = useState<SupportedCrop>('tomato');
+  const [selectedCropOverride, setCrop] = useState<SupportedCrop | null>(null);
+  const crop: SupportedCrop =
+    selectedCropOverride ?? state?.onboardingDraft?.cycle?.crop ?? 'tomato';
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [cropSearch, setCropSearch] = useState('');
   const [variety, setVariety] = useState('');

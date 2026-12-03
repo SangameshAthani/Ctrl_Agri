@@ -12,13 +12,16 @@ import { Input } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useDemoRole } from '@/components/ui/RoleContext';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { normalizeCropIdentifier } from '@/lib/agronomy-dataset';
 import type { WorkspaceRole } from '@/lib/navigation';
 import {
   EMPTY_DEMO_STATE,
   loadDemoState,
   saveDemoState,
 } from '@/lib/storage/demoStore';
+import { loadPendingPublicScan } from '@/lib/storage/publicScanSession';
 import { notifyDemoStoreChanged } from '@/lib/storage/useDemoWorkspace';
+import type { SupportedCrop } from '@/types/crop';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -46,8 +49,30 @@ export default function SignInPage() {
     message: string;
   } | null>(null);
 
+  function resolveRequestedCrop(): SupportedCrop | null {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = normalizeCropIdentifier(params.get('crop'));
+      if (fromUrl) return fromUrl;
+    }
+    const existing = loadDemoState();
+    return existing.ok && existing.data.onboardingDraft?.cycle?.crop
+      ? existing.data.onboardingDraft.cycle.crop
+      : null;
+  }
+
+  function hasPendingGuestScan(): boolean {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('fromPublicScan') === '1') return true;
+    }
+    return Boolean(loadPendingPublicScan());
+  }
+
   async function handleGoogleSignIn() {
     setStatusMessage(null);
+    const requestedCrop = resolveRequestedCrop();
+    const pendingScan = hasPendingGuestScan();
     const signedIn = await signInWithGoogle();
     if (signedIn) {
       if (signedIn.email === 'sangmeshathani6@gmail.com') {
@@ -59,11 +84,19 @@ export default function SignInPage() {
         message: `Connected as ${signedIn.displayName || signedIn.email || signedIn.uid}. Your farm workspace is connected to Cloud Firestore.`,
       });
       const current = loadDemoState();
-      if (
+      const hasProfile =
         current.ok &&
-        current.data.profile &&
-        current.data.cropCycles.length > 0
-      ) {
+        Boolean(current.data.profile) &&
+        current.data.cropCycles.length > 0;
+      if (pendingScan) {
+        router.push('/scouting/capture?fromPublicScan=1');
+      } else if (requestedCrop) {
+        if (current.ok && current.data.profile) {
+          router.push(`/crop-cycles/new?crop=${encodeURIComponent(requestedCrop)}`);
+        } else {
+          router.push(`/create-account?crop=${encodeURIComponent(requestedCrop)}`);
+        }
+      } else if (hasProfile) {
         router.push('/dashboard');
       } else {
         router.push('/create-account');
@@ -71,13 +104,16 @@ export default function SignInPage() {
     }
   }
 
-  function prepareUserOnboardingDraft(contactInput: string) {
+  function prepareUserOnboardingDraft(
+    contactInput: string,
+    requestedCrop: SupportedCrop | null
+  ) {
     const trimmed = contactInput.trim();
     const isEmail = trimmed.includes('@');
     const existing = loadDemoState();
     const baseState = existing.ok ? existing.data : EMPTY_DEMO_STATE;
 
-    if (baseState.profile && baseState.cropCycles.length > 0) {
+    if (baseState.profile && baseState.cropCycles.length > 0 && !requestedCrop) {
       return true;
     }
 
@@ -85,12 +121,17 @@ export default function SignInPage() {
       ...baseState,
       onboardingDraft: {
         step: 1 as const,
+        ...baseState.onboardingDraft,
         profile: {
           ...baseState.onboardingDraft?.profile,
           contactType: (isEmail ? 'email' : 'phone') as 'email' | 'phone',
           contactValue: trimmed,
           preferredLanguage:
             baseState.onboardingDraft?.profile?.preferredLanguage ?? 'en',
+        },
+        cycle: {
+          ...baseState.onboardingDraft?.cycle,
+          ...(requestedCrop ? { crop: requestedCrop } : {}),
         },
         savedAt: new Date().toISOString(),
       },
@@ -100,7 +141,7 @@ export default function SignInPage() {
     if (saved.ok) {
       notifyDemoStoreChanged();
     }
-    return false;
+    return Boolean(baseState.profile && baseState.cropCycles.length > 0);
   }
 
   async function handleSignInSubmit(event: FormEvent<HTMLFormElement>) {
@@ -123,6 +164,7 @@ export default function SignInPage() {
 
     setFieldErrors({});
     setSubmitting(true);
+    const requestedCrop = resolveRequestedCrop();
 
     try {
       const response = await fetch('/api/auth/login', {
@@ -140,9 +182,19 @@ export default function SignInPage() {
         };
         const authenticatedRole = data.user?.role ?? role;
         setRole(authenticatedRole);
-        const hasSetup = prepareUserOnboardingDraft(contactValue);
+        const pendingScan = hasPendingGuestScan();
+        const hasSetup = prepareUserOnboardingDraft(contactValue, requestedCrop);
         if (authenticatedRole !== 'farmer') {
           router.push('/support/review-queue');
+        } else if (pendingScan) {
+          router.push('/scouting/capture?fromPublicScan=1');
+        } else if (requestedCrop) {
+          const current = loadDemoState();
+          if (current.ok && current.data.profile) {
+            router.push(`/crop-cycles/new?crop=${encodeURIComponent(requestedCrop)}`);
+          } else {
+            router.push(`/create-account?crop=${encodeURIComponent(requestedCrop)}`);
+          }
         } else if (hasSetup) {
           router.push('/dashboard');
         } else {

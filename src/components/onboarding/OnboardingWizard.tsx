@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ErrorState, LoadingState } from '@/components/ui/States';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { normalizeCropIdentifier } from '@/lib/agronomy-dataset';
 import {
   CropCycleSchema,
   FarmerProfileSchema,
@@ -25,6 +26,7 @@ import {
   type DemoWorkspaceState,
   type OnboardingDraft,
 } from '@/lib/storage/demoStore';
+import { loadPendingPublicScan } from '@/lib/storage/publicScanSession';
 import {
   notifyDemoStoreChanged,
   useDemoWorkspace,
@@ -150,9 +152,14 @@ function OnboardingWizardInner({
   );
 
   // Step 3: Crop Cycle
-  const [crop, setCrop] = useState<SupportedCrop>(
-    draft?.cycle?.crop ?? 'tomato',
-  );
+  const [crop, setCrop] = useState<SupportedCrop>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = normalizeCropIdentifier(params.get('crop'));
+      if (fromUrl) return fromUrl;
+    }
+    return draft?.cycle?.crop ?? 'tomato';
+  });
   const [variety, setVariety] = useState(draft?.cycle?.variety ?? '');
   const [sowingDate, setSowingDate] = useState(draft?.cycle?.sowingDate ?? '');
   const [soilType, setSoilType] = useState(draft?.cycle?.soilType ?? '');
@@ -836,6 +843,7 @@ export function OnboardingWizard() {
   }
 
   if (completed) {
+    const pendingPublicScan = loadPendingPublicScan();
     return (
       <Card>
         <CardHeader
@@ -848,9 +856,26 @@ export function OnboardingWizard() {
           }
         />
         <div className="mt-4 space-y-4">
+          {pendingPublicScan && (
+            <Alert
+              tone="info"
+              title={`Pre-Scanned Plant Ready: ${pendingPublicScan.result.commonName}`}
+            >
+              Your scanned leaf image from the Overview page is saved. Open the AI Scanner below to view your full disease diagnosis, health score, and Karnataka treatment plan without re-uploading.
+            </Alert>
+          )}
           <div className="flex flex-wrap gap-3">
+            {pendingPublicScan && (
+              <Link href="/scouting/capture?fromPublicScan=1">
+                <Button variant="primary">
+                  View Full AI Health Report ({pendingPublicScan.result.commonName})
+                </Button>
+              </Link>
+            )}
             <Link href="/dashboard">
-              <Button variant="primary">Open Farmer Dashboard</Button>
+              <Button variant={pendingPublicScan ? 'secondary' : 'primary'}>
+                Open Farmer Dashboard
+              </Button>
             </Link>
             <Link href="/farms">
               <Button variant="secondary">View Farms</Button>

@@ -1,4 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const mockGenerateContent = vi.fn();
+
+vi.mock('@google/genai', async () => {
+  const actual = await vi.importActual<typeof import('@google/genai')>(
+    '@google/genai'
+  );
+  return {
+    ...actual,
+    GoogleGenAI: class MockGoogleGenAI {
+      models = {
+        generateContent: mockGenerateContent,
+      };
+    },
+  };
+});
+
 import {
   buildCropCultivationBlueprint,
   convertAreaToHectaresAndAcres,
@@ -210,4 +227,163 @@ describe('Ctrl_Agri_Karnataka_Crop_Dataset-v2 Knowledge Base & Agronomy Engine',
       k: 189,
     });
   });
+
+  it('POST /api/public-scan accurately detects a Tomato plant using Gemini Vision (gemini-2.5-flash), strips data:image prefix, and excludes disease diagnosis', async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'test-gemini-api-key';
+
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        isPlant: true,
+        confidence: 92,
+        commonName: 'Tomato',
+        kannadaName: 'ಟೊಮೆಟೊ (Tamate)',
+        botanicalName: 'Solanum lycopersicum',
+        matchedCropId: 'tomato',
+        cropCategory: 'Vegetable',
+        rejectionReason: '',
+        imageQualityResult: 'acceptable',
+      }),
+    });
+
+    try {
+      const { POST: publicScanPost } = await import(
+        '@/app/api/public-scan/route'
+      );
+      const req = new Request('http://localhost:3000/api/public-scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: 'IMG_20261202_potted_plant.jpg',
+          mimeType: 'image/jpeg',
+          width: 800,
+          height: 600,
+          imageBase64: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/',
+        }),
+      });
+
+      const res = await publicScanPost(req);
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as Record<string, unknown>;
+
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+      const callArg = mockGenerateContent.mock.calls[0]?.[0];
+      expect(callArg.model).toBe('gemini-2.5-flash');
+      expect(callArg.contents[0].parts[0].inlineData).toEqual({
+        mimeType: 'image/jpeg',
+        data: '/9j/4AAQSkZJRgABAQAAAQABAAD/',
+      });
+
+      expect(json.ok).toBe(true);
+      expect(json.isPlant).toBe(true);
+      expect(json.matchedCropId).toBe('tomato');
+      expect(json.commonName).toBe('Tomato');
+      expect(json.botanicalName).toBe('Solanum lycopersicum');
+      expect(json.confidenceScore).toBe(0.92);
+
+      // Verify disease diagnosis, health score, NPK, and treatment plans are strictly excluded
+      expect(json.primaryDiagnosis).toBeUndefined();
+      expect(json.observedHealthScore).toBeUndefined();
+      expect(json.datasetMatch).toBeUndefined();
+      expect(json.prioritizedTreatmentSteps).toBeUndefined();
+      expect(json.treatmentAdvice).toBeUndefined();
+    } finally {
+      if (prevKey === undefined) {
+        delete process.env.GEMINI_API_KEY;
+      } else {
+        process.env.GEMINI_API_KEY = prevKey;
+      }
+    }
+  });
+
+  it('POST /api/public-scan rejects non-plant images (e.g., printed notes/documents) when Gemini Vision returns isPlant: false', async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'test-gemini-api-key';
+
+    mockGenerateContent.mockReset();
+    mockGenerateContent.mockResolvedValueOnce({
+      text: JSON.stringify({
+        isPlant: false,
+        confidence: 0,
+        commonName: '',
+        kannadaName: '',
+        botanicalName: '',
+        matchedCropId: 'none',
+        cropCategory: '',
+        rejectionReason:
+          'No plant or leaf detected — this image shows printed text notes.',
+        imageQualityResult: 'non-leaf',
+      }),
+    });
+
+    try {
+      const { POST: publicScanPost } = await import(
+        '@/app/api/public-scan/route'
+      );
+      const req = new Request('http://localhost:3000/api/public-scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: 'IMG_20261202_printed_notes.jpg',
+          mimeType: 'image/jpeg',
+          width: 1080,
+          height: 1440,
+          imageBase64: '/9j/4AAQSkZJRgABAQAAAQABAAD/',
+        }),
+      });
+
+      const res = await publicScanPost(req);
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as Record<string, unknown>;
+
+      expect(json.ok).toBe(true);
+      expect(json.isPlant).toBe(false);
+      expect(json.matchedCropId).toBeNull();
+      expect(json.commonName).toBe('');
+      expect(json.rejectionReason).toContain('printed text notes');
+    } finally {
+      if (prevKey === undefined) {
+        delete process.env.GEMINI_API_KEY;
+      } else {
+        process.env.GEMINI_API_KEY = prevKey;
+      }
+    }
+  });
+
+  it('POST /api/public-scan returns a distinct 500 technical error instead of "Not a plant image" when GEMINI_API_KEY is missing or API throws', async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+
+    try {
+      const { POST: publicScanPost } = await import(
+        '@/app/api/public-scan/route'
+      );
+      const req = new Request('http://localhost:3000/api/public-scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: 'tomato_plant.jpg',
+          mimeType: 'image/jpeg',
+          width: 800,
+          height: 600,
+          imageBase64: '/9j/4AAQSkZJRgABAQAAAQABAAD/',
+        }),
+      });
+
+      const res = await publicScanPost(req);
+      expect(res.status).toBe(500);
+      const json = (await res.json()) as Record<string, unknown>;
+      expect(json.ok).toBe(false);
+      expect(json.error).toBe(
+        'AI scanner temporarily unavailable — check API configuration'
+      );
+    } finally {
+      if (prevKey !== undefined) {
+        process.env.GEMINI_API_KEY = prevKey;
+      }
+    }
+  });
 });
+
+

@@ -26,7 +26,7 @@ import { getWeatherProvider } from '@/lib/weather/weatherService';
 import { SUPPORTED_CROPS, type SupportedCrop } from '@/types/crop';
 
 export const LOW_CONFIDENCE_THRESHOLD = 0.65;
-export const GEMINI_VISION_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_VISION_MODEL = 'gemini-2.5-flash';
 
 export interface CropAnalysisService {
   readonly serviceName: string;

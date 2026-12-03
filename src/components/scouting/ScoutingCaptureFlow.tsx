@@ -42,6 +42,11 @@ import {
   saveDemoState,
   type WeeklyScoutingReportSummary,
 } from '@/lib/storage/demoStore';
+import type { MicrosoftSpeciesIdentificationResult } from '@/lib/ml/microsoftSpeciesClassifier';
+import {
+  clearPendingPublicScan,
+  loadPendingPublicScan,
+} from '@/lib/storage/publicScanSession';
 import {
   notifyDemoStoreChanged,
   useDemoWorkspace,
@@ -152,34 +157,113 @@ export function ScoutingCaptureFlow() {
     () => true,
   );
 
+  const [initialPendingScan] = useState(() =>
+    typeof window !== 'undefined' ? loadPendingPublicScan() : null,
+  );
   const [initialDraft] = useState(() =>
     typeof window !== 'undefined' ? loadOfflineScoutingDraft() : null,
   );
   const [selectedCycleId, setSelectedCycleId] = useState(
     initialDraft?.cycleId ?? '',
   );
-  // Default to 'auto' so Gemini Vision first identifies the original plant species from the uploaded leaf photo
-  const [plantDetectionMode, setPlantDetectionMode] = useState<'auto' | SupportedCrop>('auto');
+  // Pre-populate from pending public scan if available, otherwise default to 'auto'
+  const [plantDetectionMode, setPlantDetectionMode] = useState<'auto' | SupportedCrop>(
+    () => initialPendingScan?.result.matchedCropId ?? 'auto',
+  );
   const [visitDate, setVisitDate] = useState(initialDraft?.visitDate ?? '');
-  const [visitNotes, setVisitNotes] = useState(initialDraft?.visitNotes ?? '');
-  const [samples, setSamples] = useState<ScoutingSampleItem[]>(
-    () => initialDraft?.samples ?? createInitialSlots(),
+  const [visitNotes, setVisitNotes] = useState(
+    () =>
+      initialDraft?.visitNotes ??
+      (initialPendingScan
+        ? `Quick Overview Scan: ${initialPendingScan.result.commonName} (${initialPendingScan.result.botanicalName})`
+        : ''),
   );
-  const [draftSavedMsg, setDraftSavedMsg] = useState<string | null>(
-    initialDraft ? `Saved on this phone at ${initialDraft.savedAt}.` : null,
-  );
+  const [samples, setSamples] = useState<ScoutingSampleItem[]>(() => {
+    if (initialPendingScan) {
+      const slots = createInitialSlots();
+      slots[0] = {
+        slot: 1,
+        status: 'ready',
+        fileName: initialPendingScan.fileName,
+        mimeType: initialPendingScan.mimeType,
+        fileSizeBytes: initialPendingScan.fileSizeBytes,
+        width: initialPendingScan.width,
+        height: initialPendingScan.height,
+        previewUrl: initialPendingScan.imageBase64,
+        imageBase64: initialPendingScan.imageBase64,
+        observationNote: `Identified on Overview: ${initialPendingScan.result.commonName} (${initialPendingScan.result.botanicalName})`,
+      };
+      return slots;
+    }
+    return initialDraft?.samples ?? createInitialSlots();
+  });
+  const [draftSavedMsg, setDraftSavedMsg] = useState<string | null>(() => {
+    if (initialPendingScan) {
+      return `Loaded your pre-scanned ${initialPendingScan.result.commonName} photo from the Overview page — ready for full disease & health analysis without re-uploading.`;
+    }
+    return initialDraft ? `Saved on this phone at ${initialDraft.savedAt}.` : null;
+  });
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
   const [showVisitDetails, setShowVisitDetails] = useState(false);
   const [queuedOffline, setQueuedOffline] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [phase, setPhase] = useState<
     'capture' | 'review' | 'saved' | 'cancelled'
-  >('capture');
+  >(() => (initialPendingScan ? 'review' : 'capture'));
   const [validationError, setValidationError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedVisit, setSavedVisit] = useState<ScoutingVisitRecord | null>(
     null,
   );
+  const [msSpeciesResult, setMsSpeciesResult] =
+    useState<MicrosoftSpeciesIdentificationResult | null>(() => {
+      if (!initialPendingScan?.result) return null;
+      const r = initialPendingScan.result;
+      return {
+        ok: true,
+        identified: Boolean(r.identified ?? r.isPlant),
+        isPlant: r.isPlant,
+        statusMessage:
+          r.statusMessage ??
+          (r.isPlant
+            ? `Identified ${r.commonName} (${r.scientificName || r.botanicalName})`
+            : 'Unable to identify this plant confidently. Please upload a clearer photograph.'),
+        modelStatus:
+          (r.modelStatus as MicrosoftSpeciesIdentificationResult['modelStatus']) ??
+          (r.isPlant ? 'identified-supported-crop' : 'low-confidence'),
+        scientificName: r.scientificName || r.botanicalName,
+        commonName: r.commonName,
+        kannadaName: r.kannadaName,
+        confidence: r.confidenceScore,
+        confidencePct:
+          r.confidencePct ?? Number((r.confidenceScore * 100).toFixed(2)),
+        classIndex: r.classIndex ?? null,
+        topAlternatives: r.topAlternatives ?? [],
+        shortPlantInfo: r.shortPlantInfo ?? '',
+        isSupportedByCtrlAgri: Boolean(
+          r.isSupportedByCtrlAgri ?? r.matchedCropId
+        ),
+        matchedCropId: r.matchedCropId,
+        matchType: r.matchType ?? 'exact-species',
+        cropMaintenanceInfo: r.cropMaintenanceInfo ?? null,
+        diseaseDetectionNotice:
+          r.diseaseDetectionNotice ??
+          'Species identification is NOT disease detection. Use the separate Crop Health & Disease scan to inspect leaf symptoms.',
+        modelInfo: r.modelInfo ?? {
+          name: 'Microsoft AI for Earth Species Classification',
+          version: 'species_classification.2019.12.00',
+          architecture: 'EnsembleAverage (InceptionV4 + SE-ResNeXt101)',
+          inferenceLatencyMs: 0,
+          repositoryUrl: 'https://github.com/microsoft/SpeciesClassification',
+          license: 'MIT License',
+        },
+        analyzedAt: r.analyzedAt,
+      };
+    });
+  const [isIdentifyingSpecies, setIsIdentifyingSpecies] = useState(false);
+  const [speciesIdentifyError, setSpeciesIdentifyError] = useState<
+    string | null
+  >(null);
 
   if (!snapshot.hydrated) {
     return <LoadingState label="Loading AI Plant & Leaf Scanner..." />;
@@ -201,6 +285,55 @@ export function ScoutingCaptureFlow() {
   const dasCheck = activeCycle
     ? calculateDaysAfterSowing(activeCycle.sowingDate, effectiveVisitDate)
     : { status: 'valid' as const, das: 35, message: '' };
+
+  async function handleRunMicrosoftSpeciesIdentify() {
+    const primarySample =
+      validAttachedSamples.find((s) => Boolean(s.imageBase64)) ??
+      validAttachedSamples[0];
+    if (!primarySample?.imageBase64) {
+      setSpeciesIdentifyError(
+        'Please attach at least one clear plant or leaf photograph first.'
+      );
+      return;
+    }
+
+    setSpeciesIdentifyError(null);
+    setIsIdentifyingSpecies(true);
+
+    try {
+      const res = await fetch('/api/v1/species/identify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: primarySample.fileName ?? 'sample.jpg',
+          mimeType: primarySample.mimeType ?? 'image/jpeg',
+          imageBase64: primarySample.imageBase64,
+          topK: 5,
+        }),
+      });
+      const json = (await res.json()) as MicrosoftSpeciesIdentificationResult & {
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        setSpeciesIdentifyError(
+          json.error ??
+            'Microsoft Species Classification service is temporarily unavailable. Please retry.'
+        );
+        return;
+      }
+
+      setMsSpeciesResult(json);
+      if (json.identified && json.matchedCropId) {
+        setPlantDetectionMode(json.matchedCropId);
+      }
+    } catch {
+      setSpeciesIdentifyError(
+        'Could not connect to Microsoft Species Classification service. Your uploaded image is preserved — please retry.'
+      );
+    } finally {
+      setIsIdentifyingSpecies(false);
+    }
+  }
 
   async function handleFileChange(
     slotNumber: number,
@@ -418,6 +551,7 @@ export function ScoutingCaptureFlow() {
       analysisResult = undefined;
     } finally {
       setIsAnalyzing(false);
+      clearPendingPublicScan();
     }
 
     const detectedCropLabel =
@@ -1059,25 +1193,128 @@ export function ScoutingCaptureFlow() {
         </div>
 
         {canInstantScan && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-forest-700)] bg-[var(--color-leaf-50)] p-3.5">
-            <div>
-              <p className="text-sm font-bold text-[var(--color-forest-900)]">
-                {validAttachedSamples.length} leaf photo(s) ready for AI Plant Detection &amp; Diagnosis
-              </p>
-              <p className="text-xs text-[var(--color-ink-muted)]">
-                You can run an instant diagnosis right now or continue adding up to 6 photos.
-              </p>
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-forest-700)] bg-[var(--color-leaf-50)] p-3.5">
+              <div>
+                <p className="text-sm font-bold text-[var(--color-forest-900)]">
+                  {validAttachedSamples.length} leaf photo(s) ready for Species Classification &amp; Disease Diagnosis
+                </p>
+                <p className="text-xs text-[var(--color-ink-muted)]">
+                  Identify the plant species with Microsoft SpeciesClassification ML, or run the separate Crop Health &amp; Disease scan.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  disabled={isIdentifyingSpecies || isAnalyzing}
+                  onClick={() => void handleRunMicrosoftSpeciesIdentify()}
+                >
+                  {isIdentifyingSpecies
+                    ? 'Identifying Species (Microsoft ML)...'
+                    : 'Identify Species (Microsoft ML)'}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  disabled={isAnalyzing}
+                  onClick={() => void handleConfirmSave()}
+                >
+                  {isAnalyzing
+                    ? 'Detecting Plant & Disease...'
+                    : 'Instant AI Plant & Disease Scan'}
+                </Button>
+              </div>
             </div>
-            <Button
-              variant="primary"
-              size="lg"
-              disabled={isAnalyzing}
-              onClick={() => void handleConfirmSave()}
-            >
-              {isAnalyzing
-                ? 'Detecting Plant & Disease...'
-                : 'Instant AI Plant & Disease Scan'}
-            </Button>
+
+            {speciesIdentifyError && (
+              <Alert tone="error" title="Species Identification Error">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{speciesIdentifyError}</span>
+                  <Button
+                    variant="outline"
+                    onClick={() => void handleRunMicrosoftSpeciesIdentify()}
+                  >
+                    Retry Species Scan
+                  </Button>
+                </div>
+              </Alert>
+            )}
+
+            {msSpeciesResult && !isIdentifyingSpecies && (
+              <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-4 space-y-3">
+                {!msSpeciesResult.identified ? (
+                  <Alert
+                    tone="warning"
+                    title="Unable to identify this plant confidently. Please upload a clearer photograph."
+                  >
+                    Microsoft SpeciesClassification model status:{' '}
+                    {msSpeciesResult.modelStatus}. No species prediction was forced.
+                  </Alert>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wide text-[var(--color-forest-900)]">
+                            Microsoft SpeciesClassification Result
+                          </span>
+                          <StatusBadge tone="success">
+                            {msSpeciesResult.confidencePct.toFixed(1)}% Confidence
+                          </StatusBadge>
+                          <StatusBadge
+                            tone={
+                              msSpeciesResult.isSupportedByCtrlAgri
+                                ? 'info'
+                                : 'neutral'
+                            }
+                          >
+                            {msSpeciesResult.isSupportedByCtrlAgri
+                              ? 'Supported Ctrl_Agri Crop'
+                              : 'Outside 40-Crop Catalog'}
+                          </StatusBadge>
+                        </div>
+                        <h3 className="mt-1 text-lg font-bold text-[var(--color-ink)]">
+                          {msSpeciesResult.commonName}{' '}
+                          <span className="text-sm font-normal italic text-[var(--color-ink-muted)]">
+                            ({msSpeciesResult.scientificName})
+                          </span>
+                        </h3>
+                        <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
+                          {msSpeciesResult.shortPlantInfo}
+                        </p>
+                      </div>
+                    </div>
+
+                    {msSpeciesResult.topAlternatives.length > 0 && (
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+                        {msSpeciesResult.topAlternatives
+                          .slice(0, 4)
+                          .map((alt) => (
+                            <div
+                              key={`${alt.classIndex}-${alt.rank}`}
+                              className="flex items-center justify-between rounded border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-2.5 py-1.5 text-xs"
+                            >
+                              <span className="truncate pr-2 font-medium text-[var(--color-ink)]">
+                                #{alt.rank} {alt.commonName}{' '}
+                                <em className="text-[11px] text-[var(--color-ink-muted)]">
+                                  ({alt.scientificName})
+                                </em>
+                              </span>
+                              <span className="shrink-0 font-bold text-[var(--color-ink)]">
+                                {alt.confidencePct.toFixed(1)}%
+                              </span>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                    <p className="text-xs font-medium text-[var(--color-forest-900)]">
+                      {msSpeciesResult.diseaseDetectionNotice}
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Card>

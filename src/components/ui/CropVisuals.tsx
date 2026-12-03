@@ -51,6 +51,11 @@ export function CropIllustration({
         </svg>
       );
     case 'rice':
+    case 'wheat':
+    case 'jowar':
+    case 'ragi':
+    case 'maize':
+    case 'sweet-corn':
       return (
         <svg
           aria-hidden="true"
@@ -102,6 +107,139 @@ export function CropIllustration({
           <circle cx="40" cy="29" r="7" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="2" />
           <circle cx="32" cy="21" r="8" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="2" />
           <circle cx="32" cy="31" r="7" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="2" />
+        </svg>
+      );
+    case 'chilli':
+    case 'chilli-byadgi':
+    case 'chilli-green':
+    case 'chilli-birds-eye':
+    case 'capsicum':
+      return (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 64"
+          className={className}
+          fill="none"
+        >
+          <rect width="64" height="64" rx="16" fill="#FFF1F2" />
+          <path
+            d="M38 16c2-3 5-4 7-3"
+            stroke="#15803D"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M36 18c6 3 8 11 4 20-4 8-12 13-19 12 3-3 6-8 8-14 2-7 2-14 7-18Z"
+            fill={crop === 'chilli-green' ? '#16A34A' : '#E11D48'}
+            stroke={crop === 'chilli-green' ? '#166534' : '#9F1239'}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'coffee':
+    case 'black-pepper':
+    case 'cardamom':
+      return (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 64"
+          className={className}
+          fill="none"
+        >
+          <rect width="64" height="64" rx="16" fill="#FEF3C7" />
+          <path d="M18 46c8-10 18-18 28-26" stroke="#166534" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="28" cy="34" r="5.5" fill="#B91C1C" stroke="#7F1D1D" strokeWidth="1.8" />
+          <circle cx="36" cy="27" r="5.5" fill="#DC2626" stroke="#7F1D1D" strokeWidth="1.8" />
+          <circle cx="35" cy="37" r="5" fill="#15803D" />
+          <path d="M22 24c0-6 6-10 13-9-1 6-6 10-13 9Z" fill="#22C55E" />
+        </svg>
+      );
+    case 'coconut':
+    case 'arecanut':
+      return (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 64"
+          className={className}
+          fill="none"
+        >
+          <rect width="64" height="64" rx="16" fill="#ECFDF5" />
+          <path d="M30 50c1-12 2-20 4-28" stroke="#78350F" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M34 22c-8-4-16-2-20 4 6-1 13 0 20-4Z" fill="#15803D" />
+          <path d="M34 22c8-4 16-2 20 4-6-1-13 0-20-4Z" fill="#16A34A" />
+          <path d="M34 20c-5-7-12-8-17-5 6 1 12 2 17 5Z" fill="#22C55E" />
+          <path d="M34 20c5-7 12-8 17-5-6 1-12 2-17 5Z" fill="#22C55E" />
+          <circle cx="31" cy="26" r="3.2" fill="#D97706" />
+          <circle cx="36" cy="26" r="3.2" fill="#B45309" />
+        </svg>
+      );
+    case 'mango':
+    case 'grapes':
+    case 'pomegranate':
+    case 'banana':
+    case 'brinjal':
+      return (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 64"
+          className={className}
+          fill="none"
+        >
+          <rect width="64" height="64" rx="16" fill="#FFFBEB" />
+          <path d="M32 15v5" stroke="#166534" strokeWidth="2.8" strokeLinecap="round" />
+          <path
+            d="M32 20c9 0 14 7 12 16-2 8-8 13-14 13-5 0-10-5-10-13 0-9 5-16 12-16Z"
+            fill={crop === 'brinjal' || crop === 'grapes' ? '#7E22CE' : crop === 'pomegranate' ? '#E11D48' : '#F59E0B'}
+            stroke="#78350F"
+            strokeWidth="1.8"
+          />
+          <path d="M33 17c4-3 9-3 12 0-3 3-8 3-12 0Z" fill="#16A34A" />
+        </svg>
+      );
+    case 'rose':
+    case 'jasmine':
+    case 'chrysanthemum':
+    case 'marigold':
+    case 'gerbera':
+      return (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 64"
+          className={className}
+          fill="none"
+        >
+          <rect width="64" height="64" rx="16" fill="#FDF2F8" />
+          <circle cx="32" cy="24" r="6" fill={crop === 'jasmine' ? '#FFFFFF' : crop === 'marigold' || crop === 'chrysanthemum' ? '#F59E0B' : '#F43F5E'} stroke="#BE123C" strokeWidth="1.5" />
+          <circle cx="24" cy="30" r="6" fill={crop === 'jasmine' ? '#FFFFFF' : crop === 'marigold' || crop === 'chrysanthemum' ? '#F59E0B' : '#F43F5E'} stroke="#BE123C" strokeWidth="1.5" />
+          <circle cx="40" cy="30" r="6" fill={crop === 'jasmine' ? '#FFFFFF' : crop === 'marigold' || crop === 'chrysanthemum' ? '#F59E0B' : '#F43F5E'} stroke="#BE123C" strokeWidth="1.5" />
+          <circle cx="27" cy="39" r="6" fill={crop === 'jasmine' ? '#FFFFFF' : crop === 'marigold' || crop === 'chrysanthemum' ? '#F59E0B' : '#F43F5E'} stroke="#BE123C" strokeWidth="1.5" />
+          <circle cx="37" cy="39" r="6" fill={crop === 'jasmine' ? '#FFFFFF' : crop === 'marigold' || crop === 'chrysanthemum' ? '#F59E0B' : '#F43F5E'} stroke="#BE123C" strokeWidth="1.5" />
+          <circle cx="32" cy="32" r="5" fill="#FACC15" />
+        </svg>
+      );
+    case 'onion':
+    case 'garlic':
+    case 'potato':
+    case 'sweet-potato':
+    case 'turmeric':
+    case 'ginger':
+    case 'groundnut':
+      return (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 64"
+          className={className}
+          fill="none"
+        >
+          <rect width="64" height="64" rx="16" fill="#FEF3C7" />
+          <path d="M32 14v8M28 16l4 6M36 16l-4 6" stroke="#15803D" strokeWidth="2.5" strokeLinecap="round" />
+          <path
+            d="M32 22c8 4 13 10 13 17 0 6-6 11-13 11s-13-5-13-11c0-7 5-13 13-17Z"
+            fill={crop === 'onion' || crop === 'sweet-potato' ? '#C026D3' : crop === 'garlic' ? '#F8FAFC' : '#D97706'}
+            stroke="#78350F"
+            strokeWidth="2"
+          />
         </svg>
       );
     default:
