@@ -1,7 +1,7 @@
 import type {
   SpeciesAlternativePrediction,
   SupportedCropMaintenanceInfo,
-} from '@/lib/ml/microsoftSpeciesClassifier';
+} from '@/lib/ml/speciesTypes';
 import type { ImageQualityFlag } from '@/lib/schemas/aiAnalysis';
 import type { SupportedCrop } from '@/types/crop';
 

@@ -42,7 +42,7 @@ import {
   saveDemoState,
   type WeeklyScoutingReportSummary,
 } from '@/lib/storage/demoStore';
-import type { MicrosoftSpeciesIdentificationResult } from '@/lib/ml/microsoftSpeciesClassifier';
+import type { MicrosoftSpeciesIdentificationResult } from '@/lib/ml/speciesTypes';
 import {
   clearPendingPublicScan,
   loadPendingPublicScan,
