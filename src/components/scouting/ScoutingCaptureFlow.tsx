@@ -43,6 +43,8 @@ import {
   type WeeklyScoutingReportSummary,
 } from '@/lib/storage/demoStore';
 import type { MicrosoftSpeciesIdentificationResult } from '@/lib/ml/speciesTypes';
+import type { PlantNetIdentificationResult } from '@/lib/plantnet/plantnetTypes';
+import PlantNetFieldTestSection from '@/components/scouting/PlantNetFieldTestSection';
 import {
   clearPendingPublicScan,
   loadPendingPublicScan,
@@ -301,34 +303,82 @@ export function ScoutingCaptureFlow() {
     setIsIdentifyingSpecies(true);
 
     try {
-      const res = await fetch('/api/v1/species/identify', {
+      const res = await fetch('/api/v1/plantnet/identify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fileName: primarySample.fileName ?? 'sample.jpg',
-          mimeType: primarySample.mimeType ?? 'image/jpeg',
           imageBase64: primarySample.imageBase64,
-          topK: 5,
+          organ: 'auto',
         }),
       });
-      const json = (await res.json()) as MicrosoftSpeciesIdentificationResult & {
+      const json = (await res.json()) as PlantNetIdentificationResult & {
         error?: string;
       };
       if (!res.ok || !json.ok) {
         setSpeciesIdentifyError(
           json.error ??
-            'Microsoft Species Classification service is temporarily unavailable. Please retry.'
+            'Pl@ntNet identification service is temporarily unavailable. Please retry.'
         );
         return;
       }
 
-      setMsSpeciesResult(json);
+      const mappedResult: MicrosoftSpeciesIdentificationResult = {
+        ok: true,
+        identified: json.identified,
+        isPlant: json.identified,
+        statusMessage: json.message,
+        modelStatus: json.identified
+          ? json.isSupportedByCtrlAgri
+            ? 'identified-supported-crop'
+            : 'identified-botanical-species'
+          : 'low-confidence',
+        commonName: json.commonName,
+        scientificName: json.scientificName,
+        kannadaName: json.cropMaintenanceInfo?.kannadaName ?? '',
+        confidence: json.score,
+        confidencePct: json.confidencePct,
+        classIndex: null,
+        topAlternatives: (json.matches ?? []).map((m, idx) => ({
+          rank: idx + 1,
+          classIndex: idx,
+          commonName: m.commonName,
+          scientificName: m.scientificNameWithoutAuthor,
+          confidence: m.score,
+          confidencePct: m.confidencePct,
+          matchedCropId: m.matchedCropId,
+        })),
+        isSupportedByCtrlAgri: json.isSupportedByCtrlAgri,
+        matchedCropId: json.matchedCropId,
+        matchType: json.matchedCropId
+          ? 'exact-species'
+          : json.identified
+          ? 'unsupported-plant'
+          : 'unidentified',
+        shortPlantInfo:
+          json.shortDescription ||
+          `${json.commonName} (${json.scientificName}) • Family: ${json.family}`,
+        cropMaintenanceInfo: json.cropMaintenanceInfo,
+        diseaseDetectionNotice: json.identified
+          ? `Botanical Family: ${json.family} • Genus: ${json.genus} • Pl@ntNet response time: ${json.responseTimeMs} ms`
+          : json.message,
+        modelInfo: {
+          name: 'Pl@ntNet Botanical API',
+          version: 'v2/identify/all',
+          architecture: 'Pl@ntNet Visual Flora Taxonomy Engine',
+          inferenceLatencyMs: json.responseTimeMs,
+          repositoryUrl: 'https://my.plantnet.org/',
+          license: 'Pl@ntNet API',
+        },
+        analyzedAt: json.analyzedAt,
+      };
+
+      setMsSpeciesResult(mappedResult);
       if (json.identified && json.matchedCropId) {
         setPlantDetectionMode(json.matchedCropId);
       }
     } catch {
       setSpeciesIdentifyError(
-        'Could not connect to Microsoft Species Classification service. Your uploaded image is preserved — please retry.'
+        'Could not connect to Pl@ntNet identification service. Your uploaded image is preserved — please retry.'
       );
     } finally {
       setIsIdentifyingSpecies(false);
@@ -1558,6 +1608,12 @@ export function ScoutingCaptureFlow() {
           })}
         </div>
       </Card>
+
+      {/* Six-Sample Field Visit Testing (Pl@ntNet API) */}
+      <PlantNetFieldTestSection
+        cropName={activeCycle?.crop}
+        visitLabel={`Visit Date: ${effectiveVisitDate}`}
+      />
 
       {/* Large Visual Symptom Chips */}
       <Card>

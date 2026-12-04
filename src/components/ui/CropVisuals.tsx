@@ -1,7 +1,61 @@
+'use client';
+
+import { useState } from 'react';
 import type { SupportedCrop } from '@/types/crop';
 
 /**
- * Lightweight, accessible SVG illustrations for supported crops (tomato, rice, cotton).
+ * Curated high-resolution agricultural photographic assets stored in /public/images/agri/
+ */
+export const AGRI_IMAGES = {
+  heroFarmCanopy: '/images/agri/hero_farm_canopy.jpg',
+  plantScannerLeaf: '/images/agri/plant_scanner_leaf.jpg',
+  cropTomatoHarvest: '/images/agri/crop_tomato_harvest.jpg',
+  cropPaddyField: '/images/agri/crop_paddy_field.jpg',
+  cropCoffeeSpices: '/images/agri/crop_coffee_spices.jpg',
+  farmerAvatarPortrait: '/images/agri/farmer_avatar_portrait.jpg',
+} as const;
+
+export function getCropPhotoUrl(crop: SupportedCrop | string): string {
+  switch (crop) {
+    case 'tomato':
+    case 'chilli':
+    case 'chilli-byadgi':
+    case 'chilli-green':
+    case 'chilli-birds-eye':
+    case 'capsicum':
+    case 'brinjal':
+    case 'onion':
+    case 'garlic':
+    case 'potato':
+    case 'sweet-potato':
+    case 'pea':
+      return AGRI_IMAGES.cropTomatoHarvest;
+    case 'rice':
+    case 'wheat':
+    case 'jowar':
+    case 'ragi':
+    case 'maize':
+    case 'sweet-corn':
+    case 'sugarcane':
+    case 'groundnut':
+    case 'soybean':
+    case 'tur-dal':
+      return AGRI_IMAGES.cropPaddyField;
+    case 'coffee':
+    case 'black-pepper':
+    case 'cardamom':
+    case 'arecanut':
+    case 'coconut':
+    case 'turmeric':
+    case 'ginger':
+      return AGRI_IMAGES.cropCoffeeSpices;
+    default:
+      return AGRI_IMAGES.plantScannerLeaf;
+  }
+}
+
+/**
+ * Lightweight, accessible SVG illustrations for supported crops (tomato, rice, cotton, etc.).
  */
 export function CropIllustration({
   crop,
@@ -270,6 +324,321 @@ export function CropIllustration({
   }
 }
 
+/**
+ * High-resolution crop photograph thumbnail with graceful SVG fallback (Zero-Broken-Image Policy).
+ */
+export function CropPhotoThumb({
+  crop,
+  alt,
+  className = 'h-16 w-16 rounded-[var(--radius-md)]',
+}: {
+  crop: SupportedCrop | string;
+  alt?: string;
+  className?: string;
+}) {
+  const [hasError, setHasError] = useState(false);
+  const photoUrl = getCropPhotoUrl(crop);
+
+  if (hasError) {
+    return <CropIllustration crop={crop} className={className} />;
+  }
+
+  return (
+    <div
+      className={`relative overflow-hidden border border-[var(--color-border)] bg-[var(--color-leaf-50)] shrink-0 ${className}`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={photoUrl}
+        alt={alt ?? `${String(crop)} crop photograph`}
+        referrerPolicy="no-referrer"
+        onError={() => setHasError(true)}
+        className="h-full w-full object-cover"
+      />
+      <div className="pointer-events-none absolute bottom-1 right-1 rounded-md bg-white/90 p-0.5 shadow-xs">
+        <CropIllustration crop={crop} className="h-5 w-5" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Circular SVG progress ring for visual percentage, DAS stage progress, or 6-sample field progress.
+ */
+export function CircularProgressRing({
+  value,
+  max = 100,
+  size = 64,
+  strokeWidth = 6,
+  label,
+  sublabel,
+  tone = 'green',
+}: {
+  value: number;
+  max?: number;
+  size?: number;
+  strokeWidth?: number;
+  label?: string;
+  sublabel?: string;
+  tone?: 'green' | 'amber' | 'red' | 'blue';
+}) {
+  const safeMax = Math.max(1, max);
+  const clamped = Math.max(0, Math.min(safeMax, value));
+  const pct = clamped / safeMax;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - pct);
+
+  const strokeColor =
+    tone === 'amber'
+      ? '#D97706'
+      : tone === 'red'
+        ? '#DC2626'
+        : tone === 'blue'
+          ? '#1E40AF'
+          : '#1B5E20';
+
+  const trackColor =
+    tone === 'amber'
+      ? '#FEF3C7'
+      : tone === 'red'
+        ? '#FEE2E2'
+        : tone === 'blue'
+          ? '#DBEAFE'
+          : '#E8F5E9';
+
+  return (
+    <div
+      className="relative inline-flex shrink-0 items-center justify-center tabular-nums"
+      style={{ width: size, height: size }}
+    >
+      <svg
+        aria-hidden="true"
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={trackColor}
+          strokeWidth={strokeWidth}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className="transition-all duration-300"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+        <span className="text-xs font-extrabold text-[var(--color-ink)]">
+          {label ?? `${Math.round(pct * 100)}%`}
+        </span>
+        {sublabel && (
+          <span className="mt-0.5 text-[10px] font-semibold text-[var(--color-ink-muted)]">
+            {sublabel}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export type AgriFeatureIconName =
+  | 'scan-plant'
+  | 'my-crops'
+  | 'field-visit'
+  | 'weather'
+  | 'crop-health'
+  | 'crop-history'
+  | 'camera'
+  | 'upload'
+  | 'temperature'
+  | 'rain'
+  | 'humidity'
+  | 'wind'
+  | 'water'
+  | 'fertilizer'
+  | 'check'
+  | 'warning'
+  | 'retry'
+  | 'farm'
+  | 'bell'
+  | 'sprout';
+
+/**
+ * Large, high-contrast agricultural feature & weather icons designed for low-literacy visual clarity.
+ */
+export function AgriFeatureIcon({
+  name,
+  className = 'h-7 w-7',
+}: {
+  name: AgriFeatureIconName;
+  className?: string;
+}) {
+  switch (name) {
+    case 'scan-plant':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+          <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+          <path d="M11 17a5 5 0 0 1-1-9.9C14 6.3 15.5 5.8 17 4c1 1.5 1.8 3.3 1.8 6 0 4-3.5 7-7.8 7Z" />
+          <path d="M6 18c0-2 1.5-4 4-4.5" />
+        </svg>
+      );
+    case 'my-crops':
+    case 'sprout':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 22v-9" />
+          <path d="M12 13c-4.5 0-8-3.5-8-8 4.5 0 8 3.5 8 8Z" />
+          <path d="M12 15c4.5 0 8-3.5 8-8-4.5 0-8 3.5-8 8Z" />
+          <path d="M5 22h14" />
+        </svg>
+      );
+    case 'field-visit':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          <path d="m5.5 6.5 1.5 1.5 2.5-2.5" />
+          <path d="m16.5 6.5 1.5 1.5 2.5-2.5" />
+        </svg>
+      );
+    case 'weather':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 2v2" />
+          <path d="m4.93 4.93 1.41 1.41" />
+          <path d="M20 12h2" />
+          <path d="m19.07 4.93-1.41 1.41" />
+          <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" />
+          <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z" />
+        </svg>
+      );
+    case 'crop-health':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      );
+    case 'crop-history':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      );
+    case 'camera':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+          <circle cx="12" cy="13" r="3.5" />
+        </svg>
+      );
+    case 'upload':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+          <circle cx="9" cy="9" r="2" />
+          <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+        </svg>
+      );
+    case 'temperature':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" />
+        </svg>
+      );
+    case 'rain':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+          <path d="M16 14v6" />
+          <path d="M8 14v6" />
+          <path d="M12 16v6" />
+        </svg>
+      );
+    case 'humidity':
+    case 'water':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+        </svg>
+      );
+    case 'wind':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2" />
+          <path d="M9.6 4.6A2 2 0 1 1 11 8H2" />
+          <path d="M12.6 19.4A2 2 0 1 0 14 16H2" />
+        </svg>
+      );
+    case 'fertilizer':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 3h12l2 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8l2-5Z" />
+          <path d="M12 16v-5" />
+          <path d="M12 12c-2 0-3.5-1.5-3.5-3.5 2 0 3.5 1.5 3.5 3.5Z" />
+          <path d="M12 13c2 0 3.5-1.5 3.5-3.5-2 0-3.5 1.5-3.5 3.5Z" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      );
+    case 'warning':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+          <path d="M12 9v4" />
+          <path d="M12 17h.01" />
+        </svg>
+      );
+    case 'retry':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+          <path d="M16 16h5v5" />
+        </svg>
+      );
+    case 'farm':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+          <circle cx="12" cy="10" r="3" />
+        </svg>
+      );
+    case 'bell':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </svg>
+      );
+  }
+}
+
 export interface PhotoAngleGuideInfo {
   title: string;
   hint: string;
@@ -400,7 +769,7 @@ export function PhotoAngleDiagram({
 
 export function TaskCategoryIcon({
   title,
-  className = 'h-11 w-11',
+  className = 'h-12 w-12',
 }: {
   title: string;
   className?: string;
@@ -412,24 +781,17 @@ export function TaskCategoryIcon({
         aria-hidden="true"
         className={`inline-flex shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[#EFF6FF] text-[#1E40AF] ${className}`}
       >
-        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
-        </svg>
+        <AgriFeatureIcon name="water" className="h-6 w-6" />
       </span>
     );
   }
-  if (lower.includes('weed') || lower.includes('soil') || lower.includes('mulch')) {
+  if (lower.includes('weed') || lower.includes('soil') || lower.includes('mulch') || lower.includes('npk') || lower.includes('fertiliz')) {
     return (
       <span
         aria-hidden="true"
         className={`inline-flex shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[#FEF3C7] text-[#78350F] ${className}`}
       >
-        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 22v-9" />
-          <path d="M12 13c-4 0-7-3-7-7 4 0 7 3 7 7Z" />
-          <path d="M12 13c4 0 7-3 7-7-4 0-7 3-7 7Z" />
-          <path d="M4 22h16" />
-        </svg>
+        <AgriFeatureIcon name="fertilizer" className="h-6 w-6" />
       </span>
     );
   }
@@ -438,10 +800,7 @@ export function TaskCategoryIcon({
       aria-hidden="true"
       className={`inline-flex shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)] ${className}`}
     >
-      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-      </svg>
+      <AgriFeatureIcon name="sprout" className="h-6 w-6" />
     </span>
   );
 }

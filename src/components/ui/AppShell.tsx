@@ -30,63 +30,64 @@ function NavIcon({ id }: { id: string }) {
   switch (id) {
     case 'dashboard':
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
         </svg>
       );
     case 'farms':
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3V7z" />
           <path d="M9 4v13M15 7v13" />
         </svg>
       );
     case 'crop-cycles':
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
           <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
         </svg>
       );
     case 'scouting':
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />
           <circle cx="12" cy="13" r="3.5" />
         </svg>
       );
     case 'maintenance':
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M9 11l3 3L22 4" />
           <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
         </svg>
       );
     case 'history':
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="9" />
           <path d="M12 7v5l3 2" />
         </svg>
       );
     case 'notifications':
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
           <path d="M13.73 21a2 2 0 0 1-3.46 0" />
         </svg>
       );
     case 'more':
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="1.5" />
-          <circle cx="19" cy="12" r="1.5" />
-          <circle cx="5" cy="12" r="1.5" />
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="4" y="4" width="6" height="6" rx="1.5" />
+          <rect x="14" y="4" width="6" height="6" rx="1.5" />
+          <rect x="4" y="14" width="6" height="6" rx="1.5" />
+          <rect x="14" y="14" width="6" height="6" rx="1.5" />
         </svg>
       );
     default:
       return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="8" r="4" />
           <path d="M4 20c0-3.5 3.5-6 8-6s8 2.5 8 6" />
         </svg>
@@ -186,16 +187,16 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
           </div>
 
           {workspace === 'public' ? (
-            <nav aria-label="Public navigation" className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <nav aria-label="Public navigation" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <Link
                 href="/sign-in"
-                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-[var(--radius-md)] px-2 py-2 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] sm:px-3 sm:text-sm"
+                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-[var(--radius-md)] px-3 py-2 text-xs font-bold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] sm:text-sm"
               >
                 Sign in
               </Link>
               <Link
                 href="/create-account"
-                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--color-forest-900)] px-2.5 py-2 text-xs font-semibold text-white hover:bg-[var(--color-forest-800)] sm:px-3.5 sm:text-sm"
+                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-[var(--radius-md)] bg-[var(--color-forest-900)] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[var(--color-forest-800)] sm:text-sm"
               >
                 Create account
               </Link>
@@ -227,7 +228,7 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
               </StatusBadge>
               <Link
                 href="/sign-in"
-                className="hidden min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] md:inline-flex"
+                className="hidden min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-bold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] md:inline-flex"
               >
                 {firebaseUser ? 'Account' : 'Sign In'}
               </Link>
@@ -260,10 +261,10 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
                         href={item.href}
                         title={sidebarCollapsed ? displayLabel : undefined}
                         aria-current={active ? 'page' : undefined}
-                        className={`flex min-h-12 items-center gap-3 rounded-[var(--radius-md)] px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                        className={`flex min-h-12 items-center gap-3.5 rounded-[var(--radius-md)] px-3.5 py-2.5 text-sm font-bold transition-all ${
                           active
-                            ? 'border-l-4 border-[var(--color-forest-900)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)]'
-                            : 'text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]'
+                            ? 'bg-[var(--color-forest-900)] text-white shadow-xs'
+                            : 'text-[var(--color-ink)] hover:bg-[var(--color-leaf-50)] hover:text-[var(--color-forest-900)]'
                         } ${sidebarCollapsed ? 'justify-center' : ''}`}
                       >
                         <NavIcon id={item.id} />
@@ -290,13 +291,7 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
                 title="Offline Mode • ಆಫ್‌ಲೈನ್ ಮೋಡ್"
               >
                 <p>
-                  You are currently offline. Saved crop schedules, local
-                  scouting drafts, and visit queueing continue to work; live
-                  weather, AI leaf diagnosis, and cloud sync will resume when
-                  internet connectivity returns.
-                </p>
-                <p className="mt-1 text-xs opacity-90">
-                  ನೀವು ಪ್ರಸ್ತುತ ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಿ. ಉಳಿಸಿದ ಬೆಳೆ ವೇಳಾಪಟ್ಟಿಗಳು ಮತ್ತು ಸ್ಥಳೀಯ ಕರಡುಗಳು ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತವೆ; ಇಂಟರ್ನೆಟ್ ಮರುಸಂಪರ್ಕಗೊಂಡಾಗ ಹವಾಮಾನ ಮತ್ತು ಎಐ ವಿಶ್ಲೇಷಣೆ ಲಭ್ಯವಾಗುತ್ತದೆ.
+                  Saved crops &amp; photos work on your phone. Weather &amp; AI sync when online. • ಉಳಿಸಿದ ಬೆಳೆಗಳು ಫೋನ್‌ನಲ್ಲಿ ಲಭ್ಯವಿವೆ.
                 </p>
               </Alert>
             )}
@@ -326,7 +321,7 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
       {workspace === 'public' && (
         <footer className="border-t border-[var(--color-border)] bg-[var(--color-surface)]">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-5 text-sm text-[var(--color-ink-muted)] sm:px-6">
-            <p>Ctrl_Agri — Responsive Crop Monitoring &amp; Care</p>
+            <p>Ctrl_Agri — See it. Tap it. Understand it. Do it.</p>
             <div className="flex items-center gap-4">
               <Link href="/privacy" className="hover:underline">
                 Privacy Policy
@@ -343,7 +338,7 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
       {workspace !== 'public' && !supportBlocked && mobileItems.length > 0 && (
         <nav
           aria-label="Mobile bottom navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-md)] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--color-border)] bg-[var(--color-surface)]/95 backdrop-blur-xs shadow-[var(--shadow-md)] md:hidden"
         >
           <ul
             className="grid"
@@ -362,7 +357,7 @@ function AppShellInner({ workspace = 'farmer', children }: AppShellProps) {
                   <Link
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 px-1 py-2 text-center text-xs font-semibold ${
+                    className={`flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 px-1 py-2 text-center text-xs font-bold transition-colors ${
                       active
                         ? 'border-[var(--color-forest-900)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)]'
                         : 'border-transparent text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)]'

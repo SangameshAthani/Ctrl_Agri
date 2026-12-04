@@ -18,6 +18,9 @@ export interface PublicPlantScanResult {
   kannadaName: string;
   botanicalName: string;
   scientificName?: string;
+  family?: string;
+  genus?: string;
+  responseTimeMs?: number;
   confidenceScore: number;
   confidencePct?: number;
   classIndex?: number | null;

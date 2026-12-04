@@ -6,6 +6,10 @@ import { Alert } from '@/components/ui/Alert';
 import { AppShell } from '@/components/ui/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
+import {
+  AgriFeatureIcon,
+  TaskCategoryIcon,
+} from '@/components/ui/CropVisuals';
 import { ListenButton } from '@/components/ui/ListenButton';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/components/ui/States';
@@ -172,17 +176,17 @@ export default function NotificationsPage() {
       <PageHeader
         breadcrumbs={[
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Notifications' },
+          { label: 'Reminders & Alerts' },
         ]}
-        title="Notifications & Agronomic Alerts"
-        description="Live weather advisories, Karnataka dataset disease triggers, Gemini AI crop diagnoses, and weekly care reminders."
+        title="Reminders & Farm Alerts"
+        description="Live weather alerts, daily crop care reminders, and latest leaf check results."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link href="/maintenance-plan">
-              <Button variant="primary">Maintenance Plan</Button>
+              <Button variant="primary">Crop Care Plan</Button>
             </Link>
             <Link href="/profile">
-              <Button variant="outline">Profile &amp; Settings</Button>
+              <Button variant="outline">Profile</Button>
             </Link>
           </div>
         }
@@ -210,8 +214,9 @@ export default function NotificationsPage() {
           {/* Live Weather & Microclimate Alerts */}
           <Card>
             <CardHeader
-              title="Live Hyper-Local Weather & Microclimate Alerts"
-              description={`Location: ${weatherAdvisory?.locationLabel ?? `${profileDistrict}, ${profileState}`} • Provider: ${weatherAdvisory?.providerName ?? 'Open-Meteo'}`}
+              icon={<AgriFeatureIcon name="weather" className="h-6 w-6" />}
+              title="Live Farm Weather Alerts"
+              description={`Location: ${weatherAdvisory?.locationLabel ?? `${profileDistrict}, ${profileState}`}`}
               action={
                 <div className="flex flex-wrap items-center gap-2">
                   {weatherAdvisory && (
@@ -292,11 +297,12 @@ export default function NotificationsPage() {
           {activeBlueprint && (
             <Card>
               <CardHeader
-                title={`Proactive Karnataka Dataset Alerts — ${activeBlueprint.canonicalCropName}`}
-                description={`Scheduled disease prevention, critical irrigation, and acreage-scaled NPK tasks for ${profileDistrict}.`}
+                icon={<AgriFeatureIcon name="crop-health" className="h-6 w-6" />}
+                title={`Proactive Care Alerts — ${activeBlueprint.canonicalCropName}`}
+                description={`Disease prevention, watering, and NPK care for ${profileDistrict}.`}
                 action={
                   <StatusBadge tone="info">
-                    {activeBlueprint.proactivePreventiveTasks.length} Blueprint Alerts
+                    {activeBlueprint.proactivePreventiveTasks.length} Care Alerts
                   </StatusBadge>
                 }
               />
@@ -313,24 +319,30 @@ export default function NotificationsPage() {
                       key={ptask.id}
                       className="flex flex-wrap items-start justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3 text-sm"
                     >
-                      <div className="max-w-2xl">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-[var(--color-ink)]">
-                            {ptask.title}
-                          </span>
-                          <StatusBadge
-                            tone={
-                              ptask.category === 'Disease Prevention'
-                                ? 'warning'
-                                : 'info'
-                            }
-                          >
-                            {ptask.category}
-                          </StatusBadge>
+                      <div className="flex items-start gap-3 max-w-2xl">
+                        <TaskCategoryIcon
+                          title={ptask.title}
+                          className="h-10 w-10"
+                        />
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-[var(--color-ink)]">
+                              {ptask.title}
+                            </span>
+                            <StatusBadge
+                              tone={
+                                ptask.category === 'Disease Prevention'
+                                  ? 'warning'
+                                  : 'info'
+                              }
+                            >
+                              {ptask.category}
+                            </StatusBadge>
+                          </div>
+                          <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
+                            {ptask.description}
+                          </p>
                         </div>
-                        <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-                          {ptask.description}
-                        </p>
                       </div>
                       <StatusBadge tone={isDone ? 'success' : 'neutral'}>
                         {isDone ? 'Completed' : `Due ${dueDate}`}
@@ -345,7 +357,8 @@ export default function NotificationsPage() {
           {/* Recent Gemini AI Scouting Diagnosis Alert */}
           <Card>
             <CardHeader
-              title="Latest Gemini Crop & Leaf Diagnosis"
+              icon={<AgriFeatureIcon name="scan-plant" className="h-6 w-6" />}
+              title="Latest Leaf Health Check"
               description={
                 latestVisit
                   ? `Visit Date: ${latestVisit.visitDate} • ${latestVisit.samples.length} leaf sample(s)`
@@ -434,6 +447,7 @@ export default function NotificationsPage() {
 
           <Card>
             <CardHeader
+              icon={<AgriFeatureIcon name="camera" className="h-6 w-6" />}
               title="Weekly Scouting Reminder"
               description={`Active crop: ${activeCycle.crop.toUpperCase()}${activeCycle.variety ? ` (${activeCycle.variety})` : ''}`}
               action={
@@ -463,6 +477,7 @@ export default function NotificationsPage() {
 
           <Card>
             <CardHeader
+              icon={<AgriFeatureIcon name="sprout" className="h-6 w-6" />}
               title="Stage Care Task Reminders"
               description={
                 scheduleLookup?.status === 'available'
@@ -492,13 +507,19 @@ export default function NotificationsPage() {
                       key={task.id}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3 text-sm"
                     >
-                      <div>
-                        <p className="font-semibold text-[var(--color-ink)]">
-                          {task.title}
-                        </p>
-                        <p className="text-xs text-[var(--color-ink-muted)]">
-                          {task.simpleExplanation}
-                        </p>
+                      <div className="flex items-start gap-3">
+                        <TaskCategoryIcon
+                          title={task.title}
+                          className="h-10 w-10"
+                        />
+                        <div>
+                          <p className="font-semibold text-[var(--color-ink)]">
+                            {task.title}
+                          </p>
+                          <p className="text-xs text-[var(--color-ink-muted)]">
+                            {task.simpleExplanation}
+                          </p>
+                        </div>
                       </div>
                       <StatusBadge tone={isDone ? 'success' : 'info'}>
                         {isDone ? 'Completed' : `Due ${dueDate}`}

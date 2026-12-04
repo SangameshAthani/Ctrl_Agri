@@ -1,11 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { Alert } from '@/components/ui/Alert';
 import { AppShell } from '@/components/ui/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { CropIllustration } from '@/components/ui/CropVisuals';
+import {
+  AgriFeatureIcon,
+  CircularProgressRing,
+  CropPhotoThumb,
+} from '@/components/ui/CropVisuals';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/components/ui/States';
 import { StatusBadge, type BadgeTone } from '@/components/ui/StatusBadge';
@@ -23,17 +26,17 @@ function getSimpleTrend(
   tone: BadgeTone;
 } {
   if (!hasPrevious) {
-    return { label: 'No earlier photo to compare', tone: 'neutral' };
+    return { label: 'First recorded check', tone: 'neutral' };
   }
   switch (trend) {
     case 'Improving':
-      return { label: 'Looks better than last week', tone: 'success' };
+      return { label: '↑ Better than last week', tone: 'success' };
     case 'Stable':
-      return { label: 'Looks similar to last week', tone: 'info' };
+      return { label: '→ Similar to last week', tone: 'info' };
     case 'Worsening':
-      return { label: 'Needs another check', tone: 'warning' };
+      return { label: '↓ Needs another check', tone: 'warning' };
     default:
-      return { label: 'Not enough checks yet', tone: 'neutral' };
+      return { label: 'Recorded check', tone: 'neutral' };
   }
 }
 
@@ -50,22 +53,19 @@ export default function CropHistoryPage() {
       <PageHeader
         breadcrumbs={[
           { label: 'Home', href: '/dashboard' },
-          { label: 'History' },
+          { label: 'Crop History' },
         ]}
-        title="Crop History"
-        description="Your past crop checks and week-to-week changes."
+        title="Crop History & Past Scans"
+        description="See how your crops have progressed week by week."
         actions={
           <Link href="/scouting/capture">
-            <Button variant="primary" size="lg">
-              Check My Crop
+            <Button variant="primary" size="lg" className="gap-2">
+              <AgriFeatureIcon name="scan-plant" className="h-5 w-5" />
+              <span>Scan My Plant</span>
             </Button>
           </Link>
         }
       />
-
-      <Alert tone="info" title="Simple Comparisons">
-        We only show a change when there are enough valid checks to compare.
-      </Alert>
 
       {!snapshot.hydrated ? (
         <LoadingState label="Loading your crop history..." />
@@ -100,46 +100,74 @@ export default function CropHistoryPage() {
 
             return (
               <Card key={visit.id}>
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-start gap-3.5">
-                    <CropIllustration
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <CropPhotoThumb
                       crop={cycle?.crop ?? 'tomato'}
-                      className="h-14 w-14 shrink-0"
+                      className="h-16 w-16 rounded-[var(--radius-lg)]"
                     />
                     <div>
-                      <h2 className="text-lg font-bold text-[var(--color-ink)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone={simpleTrend.tone}>
+                          {simpleTrend.label}
+                        </StatusBadge>
+                        <StatusBadge
+                          tone={
+                            visit.analysisStatus === 'ai-analyzed'
+                              ? 'success'
+                              : 'neutral'
+                          }
+                        >
+                          {visit.analysisStatus === 'ai-analyzed'
+                            ? 'AI Analyzed'
+                            : 'Saved on Phone'}
+                        </StatusBadge>
+                      </div>
+                      <h2 className="mt-1.5 text-lg font-extrabold text-[var(--color-ink)]">
                         {cropLabel} — {visit.visitDate}
                       </h2>
-                      <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
-                        {visit.validSampleCount} photos •{' '}
-                        {visit.analysisStatus === 'ai-analyzed'
-                          ? 'AI Analyzed'
-                          : visit.analysisStatus === 'not-connected'
-                            ? 'Saved on this phone'
-                            : 'Recorded'}
-                        {typeof visit.observedHealthScore === 'number'
-                          ? ` • Health Score: ${visit.observedHealthScore}/100`
-                          : ''}
+                      <p className="text-xs font-semibold text-[var(--color-ink-muted)]">
+                        {visit.validSampleCount} leaf photos captured
                       </p>
-                      {visit.lastAnalysis?.predictedObservation && (
-                        <p className="mt-1.5 text-sm font-medium text-[var(--color-ink)]">
-                          {visit.lastAnalysis.predictedObservation}
-                        </p>
-                      )}
-                      {visit.visitNotes && (
-                        <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-                          Note: {visit.visitNotes}
-                        </p>
-                      )}
                     </div>
                   </div>
-                  <StatusBadge tone={simpleTrend.tone}>
-                    {simpleTrend.label}
-                  </StatusBadge>
+
+                  {typeof visit.observedHealthScore === 'number' && (
+                    <CircularProgressRing
+                      value={visit.observedHealthScore}
+                      max={100}
+                      size={58}
+                      label={`${visit.observedHealthScore}`}
+                      sublabel="Health"
+                      tone={
+                        visit.observedHealthScore >= 75
+                          ? 'green'
+                          : visit.observedHealthScore >= 50
+                            ? 'amber'
+                            : 'red'
+                      }
+                    />
+                  )}
                 </div>
+
+                {visit.lastAnalysis?.predictedObservation && (
+                  <p className="mt-3 rounded-[var(--radius-md)] bg-[var(--color-leaf-50)] px-3.5 py-2.5 text-sm font-bold text-[var(--color-forest-900)]">
+                    {visit.lastAnalysis.predictedObservation}
+                  </p>
+                )}
+
+                {visit.visitNotes && (
+                  <p className="mt-2 text-xs font-medium text-[var(--color-ink-muted)]">
+                    Note: {visit.visitNotes}
+                  </p>
+                )}
+
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Link href="/scouting/report">
-                    <Button variant="outline">View Result</Button>
+                    <Button variant="primary">View Full Report</Button>
+                  </Link>
+                  <Link href="/scouting">
+                    <Button variant="outline">6-Sample Field Test</Button>
                   </Link>
                 </div>
               </Card>

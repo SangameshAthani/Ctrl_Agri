@@ -7,7 +7,10 @@ import { AppShell } from '@/components/ui/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import {
-  CropIllustration,
+  AGRI_IMAGES,
+  AgriFeatureIcon,
+  CircularProgressRing,
+  CropPhotoThumb,
   TaskCategoryIcon,
 } from '@/components/ui/CropVisuals';
 import { LanguageSelector } from '@/components/ui/LanguageSelector';
@@ -30,6 +33,15 @@ import {
   useDemoWorkspace,
 } from '@/lib/storage/useDemoWorkspace';
 import type { WeatherAdvisoryResponse } from '@/lib/weather/weatherService';
+import { CROP_CATALOG } from '@/types/crop';
+
+const VISUAL_GROWTH_STAGES = [
+  { id: 'seedling', label: 'Seedling', icon: '🌱' },
+  { id: 'vegetative', label: 'Vegetative', icon: '🌿' },
+  { id: 'flowering', label: 'Flowering', icon: '🌼' },
+  { id: 'fruiting', label: 'Fruiting', icon: '🍅' },
+  { id: 'harvest', label: 'Harvest', icon: '🧺' },
+] as const;
 
 export default function DashboardPage() {
   const snapshot = useDemoWorkspace();
@@ -95,6 +107,22 @@ export default function DashboardPage() {
   const activeCropName = activeCycle?.crop ?? 'tomato';
   const activeDas = dasResult?.status === 'valid' ? dasResult.das : undefined;
   const hasProfile = Boolean(state?.profile);
+
+  const cropMeta = activeCycle
+    ? CROP_CATALOG.find((c) => c.id === activeCycle.crop) ?? null
+    : null;
+  const totalDurationDays = Number(
+    cropMeta?.typicalCycleDays.match(/\d+/g)?.pop() ?? 120
+  );
+  const currentDas = dasResult?.status === 'valid' ? dasResult.das : 0;
+  const stageProgressPct = Math.min(
+    100,
+    Math.max(5, Math.round((currentDas / Math.max(1, totalDurationDays)) * 100))
+  );
+  const currentStageIndex = Math.min(
+    4,
+    Math.floor((stageProgressPct / 100) * VISUAL_GROWTH_STAGES.length)
+  );
 
   async function fetchLiveWeather(overrideCoords?: {
     latitude: number;
@@ -239,8 +267,18 @@ export default function DashboardPage() {
     notifyDemoStoreChanged();
   }
 
+  function handleWeatherCardClick() {
+    void fetchLiveWeather();
+    if (typeof document !== 'undefined') {
+      document
+        .getElementById('live-weather-section')
+        ?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+
   const cropTitle = activeCycle
-    ? activeCycle.crop.charAt(0).toUpperCase() + activeCycle.crop.slice(1)
+    ? cropMeta?.label ??
+      activeCycle.crop.charAt(0).toUpperCase() + activeCycle.crop.slice(1)
     : '';
 
   const isLiveWeather = weatherAdvisory?.status === 'live';
@@ -254,7 +292,7 @@ export default function DashboardPage() {
       ) : !state?.profile || !activeCycle ? (
         <EmptyState
           title="Welcome to Ctrl_Agri"
-          description="Set up your farmer profile, farm plot, and first crop cycle to receive hyper-local weather advisories, stage care tasks, and Gemini AI leaf checks."
+          description="Set up your farmer profile, farm plot, and first crop cycle to receive visual weather cards, daily crop care steps, and plant photo checks."
           action={
             <div className="flex flex-wrap justify-center gap-3">
               <Link href="/create-account">
@@ -272,58 +310,48 @@ export default function DashboardPage() {
         />
       ) : (
         <div className="space-y-6">
-          {/* Greeting + Crop Visual + Prominent Language Selector */}
+          {/* 1. Welcome Banner with Farmer Avatar, Compact Weather & Audio Controls */}
           <section
             aria-labelledby="home-greeting"
-            className="rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6"
+            className="relative overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex items-start gap-4">
-                <CropIllustration
-                  crop={activeCycle.crop}
-                  className="h-16 w-16 shrink-0 sm:h-20 sm:w-20"
-                />
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-[var(--color-leaf-500)] bg-[var(--color-leaf-50)] shadow-xs sm:h-20 sm:w-20">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={AGRI_IMAGES.farmerAvatarPortrait}
+                    alt={`${state.profile.name} farmer profile portrait`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone={isCheckDueToday ? 'warning' : 'success'}>
-                      {isCheckDueToday ? 'Check Due' : 'On Track'}
+                      {isCheckDueToday ? 'Check Due Today' : 'Healthy & On Track'}
                     </StatusBadge>
-                    {weatherAdvisory && (
-                      <StatusBadge tone={isLiveWeather ? 'success' : 'warning'}>
-                        {isLiveWeather ? 'Live Weather' : 'Offline Cached'}
-                      </StatusBadge>
-                    )}
-                    {latestVisit?.lastAnalysis && (
-                      <StatusBadge
-                        tone={
-                          latestVisit.lastAnalysis.dataSource ===
-                          'live-gemini-vision'
-                            ? 'success'
-                            : 'info'
-                        }
-                      >
-                        {latestVisit.lastAnalysis.dataSource ===
-                        'live-gemini-vision'
-                          ? 'Live Gemini Vision'
-                          : 'Agronomy Engine'}
-                      </StatusBadge>
+                    {weatherAdvisory?.current && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF6FF] px-3 py-1 text-xs font-extrabold text-[#1E40AF]">
+                        <AgriFeatureIcon name="weather" className="h-4 w-4" />
+                        <span>
+                          {weatherAdvisory.current.temperatureC}°C •{' '}
+                          {profileDistrict}
+                        </span>
+                      </span>
                     )}
                   </div>
 
                   <h1
                     id="home-greeting"
-                    className="mt-2 text-2xl font-bold tracking-tight text-[var(--color-ink)] sm:text-3xl"
+                    className="mt-1.5 text-2xl font-extrabold tracking-tight text-[var(--color-ink)] sm:text-3xl"
                   >
                     {strings.greeting}, {state.profile.name}
                   </h1>
-                  <p className="mt-1 text-base font-semibold text-[var(--color-forest-900)]">
+                  <p className="mt-0.5 text-sm font-bold text-[var(--color-forest-900)] sm:text-base">
                     {activeFarm?.name ?? 'My Farm'} • {cropTitle}
                     {activeCycle.variety ? ` (${activeCycle.variety})` : ''}
-                  </p>
-                  <p className="mt-1.5 text-base text-[var(--color-ink-muted)]">
-                    {isCheckDueToday
-                      ? strings.checkDueToday
-                      : `${strings.checkUpToDate}${nextCheckDate ? ` Next check: ${nextCheckDate}.` : ''}`}
                   </p>
                 </div>
               </div>
@@ -338,164 +366,93 @@ export default function DashboardPage() {
                 />
               </div>
             </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
-              <button
-                type="button"
-                aria-expanded={showMoreDetails}
-                onClick={() => setShowMoreDetails((prev) => !prev)}
-                className="inline-flex min-h-12 items-center text-sm font-semibold text-[var(--color-forest-700)] hover:underline"
-              >
-                {showMoreDetails ? strings.hideDetails : strings.moreDetails}
-              </button>
-
-              {state.cropCycles.length > 1 ? (
-                <select
-                  aria-label="Switch farm or crop"
-                  value={activeCycle.id}
-                  onChange={(e) => setSelectedCycleId(e.target.value)}
-                  className="min-h-12 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm font-semibold text-[var(--color-ink)]"
-                >
-                  {state.cropCycles.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.crop.charAt(0).toUpperCase() + c.crop.slice(1)} (
-                      {c.sowingDate})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <Link
-                  href="/more"
-                  className="inline-flex min-h-12 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-3.5 text-sm font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]"
-                >
-                  Switch Farm / Crop
-                </Link>
-              )}
-            </div>
-
-            {showMoreDetails && (
-              <dl className="mt-3 grid gap-3 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-4 text-sm sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs font-semibold text-[var(--color-ink-subtle)]">
-                    Planted Date
-                  </dt>
-                  <dd className="mt-0.5 font-semibold text-[var(--color-ink)]">
-                    {activeCycle.sowingDate}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-semibold text-[var(--color-ink-subtle)]">
-                    Crop Age
-                  </dt>
-                  <dd className="mt-0.5 font-semibold text-[var(--color-ink)]">
-                    {dasResult?.status === 'valid'
-                      ? `${dasResult.das} days old`
-                      : 'Check planted date'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-semibold text-[var(--color-ink-subtle)]">
-                    Farm Size
-                  </dt>
-                  <dd className="mt-0.5 font-semibold text-[var(--color-ink)]">
-                    {activeFarm
-                      ? formatAreaWithNormalized(
-                          activeFarm.area,
-                          activeFarm.areaUnit,
-                        )
-                      : 'Not set'}
-                  </dd>
-                </div>
-              </dl>
-            )}
           </section>
 
-          {/* 4 Large Main Action Cards */}
-          <section aria-label="Main actions">
-            <div className="grid gap-4 sm:grid-cols-2">
+          {/* 2. 6 Large Visual Main Action Cards (Section 5: Icon-First, Image-Rich) */}
+          <section aria-label="Main actions" className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold uppercase tracking-wide text-[var(--color-ink-muted)]">
+                Quick Visual Actions — Tap to Start
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
+              {/* Card 1: Scan My Plant */}
               <Link
                 href="/scouting/capture"
-                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border-2 border-[var(--color-forest-900)] bg-[var(--color-forest-900)] p-6 text-white shadow-[var(--shadow-md)] transition-colors hover:bg-[var(--color-forest-800)]"
+                className="group relative flex min-h-36 flex-col justify-between overflow-hidden rounded-[var(--radius-xl)] border-2 border-[var(--color-forest-900)] bg-[var(--color-forest-900)] p-4 text-white shadow-[var(--shadow-md)] transition-all hover:-translate-y-0.5 hover:bg-[var(--color-forest-800)] sm:p-5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex h-14 w-14 items-center justify-center rounded-[var(--radius-lg)] bg-white/15">
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      className="h-8 w-8"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z" />
-                      <circle cx="12" cy="13" r="3.5" />
-                    </svg>
+                  <span className="inline-flex h-13 w-13 items-center justify-center rounded-[var(--radius-lg)] bg-[#FBC02D] text-[#263238] shadow-xs transition-transform group-hover:scale-105">
+                    <AgriFeatureIcon name="scan-plant" className="h-7 w-7" />
                   </span>
-                  <StatusBadge tone="warning">Weekly</StatusBadge>
+                  <span className="rounded-md bg-white/15 px-2.5 py-1 text-xs font-extrabold text-white">
+                    Camera AI
+                  </span>
                 </div>
-                <div className="mt-4">
-                  <h2 className="text-xl font-bold">{strings.checkMyCrop}</h2>
-                  <p className="mt-1 text-sm text-emerald-100">
-                    {strings.checkMyCropDesc}
+                <div className="mt-3">
+                  <h3 className="text-lg font-extrabold leading-snug text-white sm:text-xl">
+                    Scan My Plant
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-emerald-100 sm:text-sm">
+                    Identify &amp; check leaf health
                   </p>
                 </div>
               </Link>
 
+              {/* Card 2: My Crops */}
               <Link
-                href="/maintenance-plan"
-                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-sm)] transition-colors hover:bg-[var(--color-leaf-50)]"
+                href="/crop-cycles"
+                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)] transition-all hover:-translate-y-0.5 hover:border-[var(--color-forest-900)] hover:bg-[var(--color-leaf-50)] sm:p-5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex h-14 w-14 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)]">
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      className="h-8 w-8"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <rect x="3" y="4" width="18" height="18" rx="2" />
-                      <path d="M16 2v4M8 2v4M3 10h18" />
-                      <path d="m9 16 2 2 4-4" />
-                    </svg>
+                  <span className="inline-flex h-13 w-13 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)] transition-transform group-hover:scale-105">
+                    <AgriFeatureIcon name="my-crops" className="h-7 w-7" />
                   </span>
-                  <StatusBadge tone="info">Care Tasks</StatusBadge>
+                  <StatusBadge tone="success">
+                    {state.cropCycles.length} Active
+                  </StatusBadge>
                 </div>
-                <div className="mt-4">
-                  <h2 className="text-xl font-bold text-[var(--color-ink)]">
-                    {strings.myCropPlan}
-                  </h2>
-                  <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-                    {strings.myCropPlanDesc}
+                <div className="mt-3">
+                  <h3 className="text-lg font-extrabold leading-snug text-[var(--color-ink)] sm:text-xl">
+                    My Crops
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-[var(--color-ink-muted)] sm:text-sm">
+                    Manage planted crops
                   </p>
                 </div>
               </Link>
 
+              {/* Card 3: Field Visit (6-Sample Testing) */}
+              <Link
+                href="/scouting"
+                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)] transition-all hover:-translate-y-0.5 hover:border-[var(--color-forest-900)] hover:bg-[var(--color-leaf-50)] sm:p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-13 w-13 items-center justify-center rounded-[var(--radius-lg)] bg-[#FEF3C7] text-[#B45309] transition-transform group-hover:scale-105">
+                    <AgriFeatureIcon name="field-visit" className="h-7 w-7" />
+                  </span>
+                  <StatusBadge tone="warning">6 Samples</StatusBadge>
+                </div>
+                <div className="mt-3">
+                  <h3 className="text-lg font-extrabold leading-snug text-[var(--color-ink)] sm:text-xl">
+                    Field Visit
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-[var(--color-ink-muted)] sm:text-sm">
+                    6-sample field test &amp; checks
+                  </p>
+                </div>
+              </Link>
+
+              {/* Card 4: Weather */}
               <button
                 type="button"
-                onClick={() => void fetchLiveWeather()}
-                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-6 text-left shadow-[var(--shadow-sm)] transition-colors hover:bg-[var(--color-leaf-50)]"
+                onClick={handleWeatherCardClick}
+                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-4 text-left shadow-[var(--shadow-sm)] transition-all hover:-translate-y-0.5 hover:border-[#1E40AF] hover:bg-[#EFF6FF]/60 sm:p-5"
               >
                 <div className="flex w-full items-center justify-between gap-2">
-                  <span className="inline-flex h-14 w-14 items-center justify-center rounded-[var(--radius-lg)] bg-[#EFF6FF] text-[#1E40AF]">
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      className="h-8 w-8"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <circle cx="12" cy="8" r="3" />
-                      <path d="M17.5 19H9a6 6 0 1 1 5.71-7.8A4.5 4.5 0 1 1 17.5 19Z" />
-                    </svg>
+                  <span className="inline-flex h-13 w-13 items-center justify-center rounded-[var(--radius-lg)] bg-[#EFF6FF] text-[#1E40AF] transition-transform group-hover:scale-105">
+                    <AgriFeatureIcon name="weather" className="h-7 w-7" />
                   </span>
                   <StatusBadge
                     tone={
@@ -507,260 +464,452 @@ export default function DashboardPage() {
                     }
                   >
                     {weatherLoading
-                      ? 'Refreshing...'
-                      : weatherAdvisory
-                        ? isLiveWeather
-                          ? 'Live Weather'
-                          : 'Offline Cached'
-                        : 'Checking...'}
+                      ? 'Updating...'
+                      : weatherAdvisory?.current
+                        ? `${weatherAdvisory.current.temperatureC}°C`
+                        : 'Live'}
                   </StatusBadge>
                 </div>
-                <div className="mt-4">
-                  <h2 className="text-xl font-bold text-[var(--color-ink)]">
+                <div className="mt-3">
+                  <h3 className="text-lg font-extrabold leading-snug text-[var(--color-ink)] sm:text-xl">
                     {strings.weather}
-                  </h2>
-                  <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-                    {weatherAdvisory
-                      ? `${weatherAdvisory.headline} — ${weatherAdvisory.advisoryText}`
-                      : 'Fetching hyper-local weather & leaf wetness telemetry...'}
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-[var(--color-ink-muted)] sm:text-sm">
+                    Rain, wind &amp; spray window
                   </p>
                 </div>
               </button>
 
+              {/* Card 5: Crop Health & Care Plan */}
               <Link
-                href="/crop-history"
-                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-6 shadow-[var(--shadow-sm)] transition-colors hover:bg-[var(--color-leaf-50)]"
+                href="/maintenance-plan"
+                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)] transition-all hover:-translate-y-0.5 hover:border-[var(--color-forest-900)] hover:bg-[var(--color-leaf-50)] sm:p-5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex h-14 w-14 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)]">
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      className="h-8 w-8"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M12 7v5l3 2" />
-                    </svg>
+                  <span className="inline-flex h-13 w-13 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)] transition-transform group-hover:scale-105">
+                    <AgriFeatureIcon name="crop-health" className="h-7 w-7" />
                   </span>
-                  <StatusBadge tone="neutral">Past Checks</StatusBadge>
+                  <StatusBadge tone="info">Care Plan</StatusBadge>
                 </div>
-                <div className="mt-4">
-                  <h2 className="text-xl font-bold text-[var(--color-ink)]">
+                <div className="mt-3">
+                  <h3 className="text-lg font-extrabold leading-snug text-[var(--color-ink)] sm:text-xl">
+                    Crop Health
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-[var(--color-ink-muted)] sm:text-sm">
+                    Watering, NPK &amp; care tasks
+                  </p>
+                </div>
+              </Link>
+
+              {/* Card 6: Crop History */}
+              <Link
+                href="/crop-history"
+                className="group flex min-h-36 flex-col justify-between rounded-[var(--radius-xl)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-sm)] transition-all hover:-translate-y-0.5 hover:border-[var(--color-forest-900)] hover:bg-[var(--color-leaf-50)] sm:p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-13 w-13 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)] transition-transform group-hover:scale-105">
+                    <AgriFeatureIcon name="crop-history" className="h-7 w-7" />
+                  </span>
+                  <StatusBadge tone="neutral">
+                    {state.scoutingVisits.length} Scans
+                  </StatusBadge>
+                </div>
+                <div className="mt-3">
+                  <h3 className="text-lg font-extrabold leading-snug text-[var(--color-ink)] sm:text-xl">
                     {strings.cropHistory}
-                  </h2>
-                  <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-                    {strings.cropHistoryDesc}
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-[var(--color-ink-muted)] sm:text-sm">
+                    Past scans &amp; progress
                   </p>
                 </div>
               </Link>
             </div>
           </section>
 
-          {/* Live Hyper-Local Microclimate & Agronomic Weather Panel */}
+          {/* 3. Visual Crop Overview & Growth Stage Progress Card (Section 5 & Section 8) */}
           <Card>
-            <CardHeader
-              title="Hyper-Local Microclimate & Agronomic Weather"
-              description={
-                weatherAdvisory
-                  ? `${weatherAdvisory.locationLabel} • Provider: ${weatherAdvisory.providerName}`
-                  : `Location: ${profileDistrict}, ${profileState}`
-              }
-              action={
-                <div className="flex flex-wrap items-center gap-2">
-                  {weatherAdvisory && (
-                    <StatusBadge tone={isLiveWeather ? 'success' : 'warning'}>
-                      {isLiveWeather ? 'Live Weather' : 'Offline Cached'}
+            <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-center gap-4">
+                <CropPhotoThumb
+                  crop={activeCycle.crop}
+                  className="h-20 w-20 rounded-[var(--radius-lg)] sm:h-24 sm:w-24"
+                />
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone="success">
+                      {scheduleLookup?.status === 'available'
+                        ? scheduleLookup.currentStage.stageLabel
+                        : VISUAL_GROWTH_STAGES[currentStageIndex].label}
                     </StatusBadge>
-                  )}
-                  <Button
-                    variant="outline"
-                    onClick={handleUseGpsLocation}
-                    disabled={weatherLoading}
-                  >
-                    Use GPS Location
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => void fetchLiveWeather()}
-                    disabled={weatherLoading}
-                  >
-                    {weatherLoading ? 'Updating...' : 'Refresh Weather'}
-                  </Button>
+                    <StatusBadge tone={isCheckDueToday ? 'warning' : 'info'}>
+                      {isCheckDueToday ? 'Leaf Check Due' : 'Healthy Growth'}
+                    </StatusBadge>
+                  </div>
+                  <h2 className="text-xl font-extrabold text-[var(--color-ink)] sm:text-2xl">
+                    {cropTitle}
+                  </h2>
+                  <p className="text-xs font-semibold text-[var(--color-ink-muted)] sm:text-sm">
+                    Planted {activeCycle.sowingDate} •{' '}
+                    {activeFarm
+                      ? formatAreaWithNormalized(
+                          activeFarm.area,
+                          activeFarm.areaUnit,
+                        )
+                      : 'Farm Plot'}
+                  </p>
                 </div>
-              }
-            />
-
-            {gpsStatus && (
-              <p className="mt-2 text-xs font-medium text-[var(--color-forest-800)]">
-                {gpsStatus}
-              </p>
-            )}
-
-            {weatherAdvisory?.current ? (
-              <div className="mt-4 space-y-4">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
-                    <p className="text-xs font-semibold uppercase text-[var(--color-ink-subtle)]">
-                      Temperature
-                    </p>
-                    <p className="mt-1 text-xl font-bold text-[var(--color-ink)]">
-                      {weatherAdvisory.current.temperatureC}°C
-                    </p>
-                    <p className="text-xs text-[var(--color-ink-muted)]">
-                      Min {weatherAdvisory.current.tempMinC}°C / Max{' '}
-                      {weatherAdvisory.current.tempMaxC}°C
-                    </p>
-                  </div>
-
-                  <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
-                    <p className="text-xs font-semibold uppercase text-[var(--color-ink-subtle)]">
-                      Humidity &amp; Dew Point
-                    </p>
-                    <p className="mt-1 text-xl font-bold text-[var(--color-ink)]">
-                      {weatherAdvisory.current.relativeHumidityPct}% RH
-                    </p>
-                    <p className="text-xs text-[var(--color-ink-muted)]">
-                      Dew Point: {weatherAdvisory.current.dewPointC}°C
-                    </p>
-                  </div>
-
-                  <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
-                    <p className="text-xs font-semibold uppercase text-[var(--color-ink-subtle)]">
-                      Leaf Wetness &amp; Wind
-                    </p>
-                    <p className="mt-1 text-base font-bold uppercase text-[var(--color-ink)]">
-                      {weatherAdvisory.current.leafWetnessRisk} Wetness
-                    </p>
-                    <p className="text-xs text-[var(--color-ink-muted)]">
-                      Wind: {weatherAdvisory.current.windSpeedKmh} km/h
-                    </p>
-                  </div>
-
-                  <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
-                    <p className="text-xs font-semibold uppercase text-[var(--color-ink-subtle)]">
-                      Rain, Soil &amp; ET₀
-                    </p>
-                    <p className="mt-1 text-base font-bold text-[var(--color-ink)]">
-                      {weatherAdvisory.current.precipitationMm} mm (
-                      {weatherAdvisory.current.precipitationProbabilityPct}%)
-                    </p>
-                    <p className="text-xs text-[var(--color-ink-muted)]">
-                      Soil: {weatherAdvisory.current.soilMoisturePct}% • ET₀:{' '}
-                      {weatherAdvisory.current.evapotranspirationMm} mm/d
-                    </p>
-                  </div>
-                </div>
-
-                {/* Dynamic Agronomic Weather Advisories */}
-                {weatherAdvisory.agronomicAlerts &&
-                  weatherAdvisory.agronomicAlerts.length > 0 && (
-                    <div className="space-y-2.5">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--color-ink-subtle)]">
-                        Field-Specific Agronomic Weather Advisories
-                      </p>
-                      {weatherAdvisory.agronomicAlerts.map((alertItem) => (
-                        <div
-                          key={alertItem.id}
-                          className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-leaf-50)] p-3.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-sm font-bold text-[var(--color-forest-900)]">
-                              {alertItem.title}
-                            </p>
-                            <div className="flex items-center gap-2">
-                              <StatusBadge
-                                tone={
-                                  alertItem.severity === 'critical'
-                                    ? 'error'
-                                    : alertItem.severity === 'warning'
-                                      ? 'warning'
-                                      : 'info'
-                                }
-                              >
-                                {alertItem.category}
-                              </StatusBadge>
-                              <ListenButton
-                                label={strings.listen}
-                                stopLabel={strings.stop}
-                                lang={preferredLang}
-                                text={
-                                  preferredLang === 'kn' &&
-                                  alertItem.recommendationKn
-                                    ? alertItem.recommendationKn
-                                    : `${alertItem.title}. ${alertItem.recommendation}`
-                                }
-                              />
-                            </div>
-                          </div>
-                          <p className="mt-1 text-sm text-[var(--color-ink)]">
-                            {alertItem.recommendation}
-                          </p>
-                          {alertItem.recommendationKn && (
-                            <p
-                              lang="kn"
-                              className="mt-1 text-xs font-medium text-[var(--color-forest-800)]"
-                            >
-                              ಕನ್ನಡ ಸಲಹೆ: {alertItem.recommendationKn}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                {/* 7-Day Forecast Strip */}
-                {weatherAdvisory.forecast7Day &&
-                  weatherAdvisory.forecast7Day.length > 0 && (
-                    <div>
-                      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--color-ink-subtle)]">
-                        7-Day Agricultural Forecast
-                      </p>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-                        {weatherAdvisory.forecast7Day.map((day) => (
-                          <div
-                            key={day.date}
-                            className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 text-xs"
-                          >
-                            <p className="font-bold text-[var(--color-ink)]">
-                              {day.date.slice(5)}
-                            </p>
-                            <p className="mt-1 font-semibold text-[var(--color-forest-900)]">
-                              {day.tempMinC}°–{day.tempMaxC}°C
-                            </p>
-                            <p className="text-[var(--color-ink-muted)]">
-                              Rain: {day.precipitationProbPct}% (
-                              {day.precipitationSumMm}mm)
-                            </p>
-                            <p className="text-[var(--color-ink-subtle)]">
-                              Wind: {day.windSpeedMaxKmh} km/h
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
               </div>
-            ) : (
-              <div className="mt-4">
-                <Alert
-                  tone="info"
-                  title={weatherAdvisory?.headline ?? 'Checking weather...'}
+
+              {/* Circular DAS & Growth Progress Ring + Cycle Switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-4 md:justify-end">
+                <div className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3.5 py-2.5">
+                  <CircularProgressRing
+                    value={currentDas}
+                    max={totalDurationDays}
+                    size={64}
+                    label={`Day ${currentDas}`}
+                    sublabel={`of ${totalDurationDays}d`}
+                    tone="green"
+                  />
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-[var(--color-ink-muted)]">
+                      Crop Age (DAS)
+                    </p>
+                    <p className="text-sm font-extrabold text-[var(--color-forest-900)]">
+                      {stageProgressPct}% Stage Progress
+                    </p>
+                    <p className="text-xs text-[var(--color-ink-muted)]">
+                      Next check: {nextCheckDate ?? 'Today'}
+                    </p>
+                  </div>
+                </div>
+
+                {state.cropCycles.length > 1 ? (
+                  <select
+                    aria-label="Switch farm or crop"
+                    value={activeCycle.id}
+                    onChange={(e) => setSelectedCycleId(e.target.value)}
+                    className="min-h-12 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm font-bold text-[var(--color-ink)]"
+                  >
+                    {state.cropCycles.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.crop.charAt(0).toUpperCase() + c.crop.slice(1)} (
+                        {c.sowingDate})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Link href="/crop-cycles/new">
+                    <Button variant="outline">+ Add Crop</Button>
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            {/* Visual 5-Stage Crop Lifecycle Stepper */}
+            <div className="mt-5 space-y-2 border-t border-[var(--color-border)] pt-4">
+              <div className="flex items-center justify-between text-xs font-bold text-[var(--color-ink-muted)]">
+                <span>Visual Growth Timeline</span>
+                <button
+                  type="button"
+                  aria-expanded={showMoreDetails}
+                  onClick={() => setShowMoreDetails((prev) => !prev)}
+                  className="font-extrabold text-[var(--color-forest-800)] hover:underline"
                 >
-                  {weatherAdvisory?.advisoryText ??
-                    'Connecting to Open-Meteo agricultural weather service...'}
-                </Alert>
+                  {showMoreDetails ? strings.hideDetails : strings.moreDetails}
+                </button>
               </div>
+
+              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                {VISUAL_GROWTH_STAGES.map((stage, idx) => {
+                  const isCompleted = idx < currentStageIndex;
+                  const isCurrent = idx === currentStageIndex;
+                  return (
+                    <div
+                      key={stage.id}
+                      className={`flex flex-col items-center rounded-[var(--radius-md)] border px-2 py-2 text-center transition-all ${
+                        isCurrent
+                          ? 'border-[var(--color-forest-900)] bg-[var(--color-leaf-50)] font-extrabold text-[var(--color-forest-900)] shadow-2xs'
+                          : isCompleted
+                            ? 'border-[var(--color-leaf-500)]/40 bg-[var(--color-surface-subtle)] font-bold text-[var(--color-forest-800)]'
+                            : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink-muted)]'
+                      }`}
+                    >
+                      <span className="text-lg" aria-hidden="true">
+                        {stage.icon}
+                      </span>
+                      <span className="mt-1 truncate max-w-full text-[11px] sm:text-xs">
+                        {stage.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {showMoreDetails && (
+              <dl className="mt-3 grid gap-3 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] p-4 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs font-bold text-[var(--color-ink-subtle)]">
+                    Planted Date
+                  </dt>
+                  <dd className="mt-0.5 font-extrabold text-[var(--color-ink)]">
+                    {activeCycle.sowingDate}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-bold text-[var(--color-ink-subtle)]">
+                    Crop Age
+                  </dt>
+                  <dd className="mt-0.5 font-extrabold text-[var(--color-ink)]">
+                    {dasResult?.status === 'valid'
+                      ? `${dasResult.das} days old`
+                      : 'Check planted date'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-bold text-[var(--color-ink-subtle)]">
+                    Farm Size
+                  </dt>
+                  <dd className="mt-0.5 font-extrabold text-[var(--color-ink)]">
+                    {activeFarm
+                      ? formatAreaWithNormalized(
+                          activeFarm.area,
+                          activeFarm.areaUnit,
+                        )
+                      : 'Not set'}
+                  </dd>
+                </div>
+              </dl>
             )}
           </Card>
 
-          {/* Today's Tasks */}
+          {/* 4. Visual Weather & Farm Condition Cards (Section 9) */}
+          <div id="live-weather-section">
+            <Card>
+              <CardHeader
+                icon={<AgriFeatureIcon name="weather" className="h-6 w-6" />}
+                title="Live Farm Weather & Crop Conditions"
+                description={
+                  weatherAdvisory
+                    ? `${weatherAdvisory.locationLabel} • ${weatherAdvisory.providerName}`
+                    : `${profileDistrict}, ${profileState}`
+                }
+                action={
+                  <div className="flex flex-wrap items-center gap-2">
+                    {weatherAdvisory && (
+                      <StatusBadge tone={isLiveWeather ? 'success' : 'warning'}>
+                        {isLiveWeather ? 'Live Weather' : 'Offline Cached'}
+                      </StatusBadge>
+                    )}
+                    <Button
+                      variant="outline"
+                      onClick={handleUseGpsLocation}
+                      disabled={weatherLoading}
+                    >
+                      📍 GPS Location
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void fetchLiveWeather()}
+                      disabled={weatherLoading}
+                    >
+                      {weatherLoading ? 'Updating...' : 'Refresh'}
+                    </Button>
+                  </div>
+                }
+              />
+
+              {gpsStatus && (
+                <p className="mt-2 text-xs font-bold text-[var(--color-forest-800)]">
+                  {gpsStatus}
+                </p>
+              )}
+
+              {weatherAdvisory?.current ? (
+                <div className="mt-4 space-y-4">
+                  {/* 4 Visual Weather Cards with Large Icons */}
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {/* Temperature */}
+                    <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5">
+                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[#FEF3C7] text-[#B45309]">
+                        <AgriFeatureIcon name="temperature" className="h-6 w-6" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[var(--color-ink-muted)]">
+                          Temperature
+                        </p>
+                        <p className="mt-0.5 text-xl font-extrabold text-[var(--color-ink)]">
+                          {weatherAdvisory.current.temperatureC}°C
+                        </p>
+                        <p className="text-[11px] font-medium text-[var(--color-ink-muted)]">
+                          {weatherAdvisory.current.tempMinC}° –{' '}
+                          {weatherAdvisory.current.tempMaxC}°C
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Rain Probability */}
+                    <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5">
+                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[#EFF6FF] text-[#1E40AF]">
+                        <AgriFeatureIcon name="rain" className="h-6 w-6" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[var(--color-ink-muted)]">
+                          Rain Chance
+                        </p>
+                        <p className="mt-0.5 text-xl font-extrabold text-[var(--color-ink)]">
+                          {weatherAdvisory.current.precipitationProbabilityPct}%
+                        </p>
+                        <p className="text-[11px] font-medium text-[var(--color-ink-muted)]">
+                          {weatherAdvisory.current.precipitationMm} mm • Soil{' '}
+                          {weatherAdvisory.current.soilMoisturePct}%
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Humidity */}
+                    <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5">
+                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[#E0F2FE] text-[#0369A1]">
+                        <AgriFeatureIcon name="humidity" className="h-6 w-6" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[var(--color-ink-muted)]">
+                          Humidity
+                        </p>
+                        <p className="mt-0.5 text-xl font-extrabold text-[var(--color-ink)]">
+                          {weatherAdvisory.current.relativeHumidityPct}%
+                        </p>
+                        <p className="text-[11px] font-medium text-[var(--color-ink-muted)]">
+                          Dew: {weatherAdvisory.current.dewPointC}°C
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Wind & Crop Wetness Condition */}
+                    <div className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5">
+                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)]">
+                        <AgriFeatureIcon name="wind" className="h-6 w-6" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[var(--color-ink-muted)]">
+                          Wind &amp; Leaf
+                        </p>
+                        <p className="mt-0.5 text-lg font-extrabold capitalize text-[var(--color-ink)]">
+                          {weatherAdvisory.current.windSpeedKmh} km/h
+                        </p>
+                        <p className="text-[11px] font-semibold capitalize text-[var(--color-forest-900)]">
+                          {weatherAdvisory.current.leafWetnessRisk} wetness
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Dynamic Agronomic Weather Advisories */}
+                  {weatherAdvisory.agronomicAlerts &&
+                    weatherAdvisory.agronomicAlerts.length > 0 && (
+                      <div className="space-y-2.5">
+                        {weatherAdvisory.agronomicAlerts.map((alertItem) => (
+                          <div
+                            key={alertItem.id}
+                            className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-leaf-50)] p-3.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-sm font-extrabold text-[var(--color-forest-900)]">
+                                {alertItem.title}
+                              </p>
+                              <div className="flex items-center gap-2">
+                                <StatusBadge
+                                  tone={
+                                    alertItem.severity === 'critical'
+                                      ? 'error'
+                                      : alertItem.severity === 'warning'
+                                        ? 'warning'
+                                        : 'info'
+                                  }
+                                >
+                                  {alertItem.category}
+                                </StatusBadge>
+                                <ListenButton
+                                  label={strings.listen}
+                                  stopLabel={strings.stop}
+                                  lang={preferredLang}
+                                  text={
+                                    preferredLang === 'kn' &&
+                                    alertItem.recommendationKn
+                                      ? alertItem.recommendationKn
+                                      : `${alertItem.title}. ${alertItem.recommendation}`
+                                  }
+                                />
+                              </div>
+                            </div>
+                            <p className="mt-1 text-sm font-medium text-[var(--color-ink)]">
+                              {alertItem.recommendation}
+                            </p>
+                            {alertItem.recommendationKn && (
+                              <p
+                                lang="kn"
+                                className="mt-1 text-xs font-bold text-[var(--color-forest-800)]"
+                              >
+                                ಕನ್ನಡ ಸಲಹೆ: {alertItem.recommendationKn}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                  {/* Visual 7-Day Forecast Strip */}
+                  {weatherAdvisory.forecast7Day &&
+                    weatherAdvisory.forecast7Day.length > 0 && (
+                      <div>
+                        <p className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[var(--color-ink-subtle)]">
+                          7-Day Farm Forecast
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+                          {weatherAdvisory.forecast7Day.map((day) => (
+                            <div
+                              key={day.date}
+                              className="flex flex-col justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 text-xs"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-extrabold text-[var(--color-ink)]">
+                                  {day.date.slice(5)}
+                                </span>
+                                <span aria-hidden="true">
+                                  {day.precipitationProbPct >= 50 ? '🌧️' : '☀️'}
+                                </span>
+                              </div>
+                              <p className="mt-1.5 text-sm font-extrabold text-[var(--color-forest-900)]">
+                                {day.tempMinC}°–{day.tempMaxC}°C
+                              </p>
+                              <p className="text-[11px] font-semibold text-[var(--color-ink-muted)]">
+                                Rain: {day.precipitationProbPct}%
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <Alert
+                    tone="info"
+                    title={weatherAdvisory?.headline ?? 'Checking weather...'}
+                  >
+                    {weatherAdvisory?.advisoryText ??
+                      'Connecting to Open-Meteo agricultural weather service...'}
+                  </Alert>
+                </div>
+              )}
+            </Card>
+          </div>
+
+          {/* 5. Visual Today's Care Tasks */}
           <Card>
             <CardHeader
+              icon={<AgriFeatureIcon name="crop-health" className="h-6 w-6" />}
               title={strings.todaysTasks}
               description={strings.todaysTasksDesc}
               action={
@@ -773,14 +922,17 @@ export default function DashboardPage() {
               <div className="mt-4">
                 <Alert
                   tone="info"
-                  title="No reviewed task is available for this crop stage"
+                  title="No task scheduled for today"
                 >
-                  You can still check your plants with{' '}
-                  <strong>{strings.checkMyCrop}</strong> or ask an expert in{' '}
-                  <Link href="/maintenance-plan" className="underline">
+                  Tap{' '}
+                  <Link href="/scouting/capture" className="font-bold underline">
+                    Scan My Plant
+                  </Link>{' '}
+                  or open{' '}
+                  <Link href="/maintenance-plan" className="font-bold underline">
                     {strings.myCropPlan}
-                  </Link>
-                  .
+                  </Link>{' '}
+                  to see all growth stages.
                 </Alert>
               </div>
             ) : (
@@ -798,13 +950,17 @@ export default function DashboardPage() {
                   return (
                     <li
                       key={task.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-4"
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border p-4 transition-colors ${
+                        isDone
+                          ? 'border-[var(--color-leaf-500)]/40 bg-[var(--color-leaf-50)]/40'
+                          : 'border-[var(--color-border)] bg-[var(--color-surface-subtle)]'
+                      }`}
                     >
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3.5">
                         <TaskCategoryIcon title={task.title} />
                         <div className="min-w-0 flex-1">
                           <p
-                            className={`text-base font-bold ${
+                            className={`text-base font-extrabold ${
                               isDone
                                 ? 'line-through text-[var(--color-ink-subtle)]'
                                 : 'text-[var(--color-ink)]'
@@ -812,7 +968,7 @@ export default function DashboardPage() {
                           >
                             {task.title}
                           </p>
-                          <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
+                          <p className="mt-0.5 text-sm font-medium text-[var(--color-ink-muted)]">
                             {task.simpleExplanation}
                           </p>
                         </div>
@@ -830,7 +986,7 @@ export default function DashboardPage() {
                             handleToggleTaskDone(task.id, defaultDate, isDone)
                           }
                         >
-                          {isDone ? strings.done : strings.markDone}
+                          {isDone ? `✓ ${strings.done}` : strings.markDone}
                         </Button>
                       </div>
                     </li>

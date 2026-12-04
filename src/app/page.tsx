@@ -7,8 +7,13 @@ import { useFirebase } from '@/components/firebase/FirebaseProvider';
 import { AppShell } from '@/components/ui/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { CropIllustration } from '@/components/ui/CropVisuals';
-import { PageHeader } from '@/components/ui/PageHeader';
+import {
+  AGRI_IMAGES,
+  AgriFeatureIcon,
+  CircularProgressRing,
+  CropIllustration,
+  CropPhotoThumb,
+} from '@/components/ui/CropVisuals';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { normalizeCropIdentifier } from '@/lib/agronomy-dataset';
 import {
@@ -77,6 +82,26 @@ const CROP_SEARCH_ALIASES: Record<SupportedCrop, string> = {
   marigold: 'chendu huvu african french orange',
   gerbera: 'gerbera daisy polyhouse cut flower',
 };
+
+type CropGroupFilter = 'all' | 'vegetables' | 'grains' | 'plantation' | 'fruits-flowers';
+
+function matchesCropGroup(crop: CropMetadata, group: CropGroupFilter): boolean {
+  if (group === 'all') return true;
+  const cat = crop.category.toLowerCase();
+  if (group === 'vegetables') {
+    return cat.includes('vegetable') || cat.includes('spice') || cat.includes('tuber') || cat.includes('bulb');
+  }
+  if (group === 'grains') {
+    return cat.includes('cereal') || cat.includes('millet') || cat.includes('pulse') || cat.includes('oilseed');
+  }
+  if (group === 'plantation') {
+    return cat.includes('plantation') || cat.includes('commercial') || cat.includes('fibre') || cat.includes('cash');
+  }
+  if (group === 'fruits-flowers') {
+    return cat.includes('fruit') || cat.includes('floriculture') || cat.includes('flower');
+  }
+  return true;
+}
 
 function parseDataUrlToCleanBase64(
   dataUrl: string,
@@ -227,10 +252,13 @@ export default function WelcomePage() {
   const { user: firebaseUser } = useFirebase();
   const snapshot = useDemoWorkspace();
   const [searchQuery, setSearchQuery] = useState('');
+  const [cropGroup, setCropGroup] = useState<CropGroupFilter>('all');
   const [promptCrop, setPromptCrop] = useState<CropMetadata | null>(null);
 
-  // Quick Guest AI Plant Scanner state (connected to Microsoft SpeciesClassification ONNX service)
+  // Quick Guest AI Plant Scanner state (connected to Pl@ntNet v2 API)
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const scanAbortControllerRef = useRef<AbortController | null>(null);
   const [pendingScanFileMeta, setPendingScanFileMeta] = useState<{
     fileName: string;
     fileSizeBytes: number;
@@ -255,11 +283,13 @@ export default function WelcomePage() {
 
   const filteredCrops = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return CROP_CATALOG;
-
-    const normalizedMatch = normalizeCropIdentifier(query);
+    const normalizedMatch = query ? normalizeCropIdentifier(query) : null;
 
     return CROP_CATALOG.filter((crop) => {
+      if (!matchesCropGroup(crop, cropGroup)) {
+        return false;
+      }
+      if (!query) return true;
       if (normalizedMatch && crop.id === normalizedMatch) {
         return true;
       }
@@ -267,7 +297,7 @@ export default function WelcomePage() {
       const searchable = `${crop.label} ${crop.id} ${crop.category} ${crop.karnatakaRegions} ${aliasText}`.toLowerCase();
       return searchable.includes(query);
     });
-  }, [searchQuery]);
+  }, [searchQuery, cropGroup]);
 
   function persistSelectedCropToDraft(cropId: SupportedCrop) {
     const existing = loadDemoState();
@@ -296,95 +326,140 @@ export default function WelcomePage() {
     cleanBase64: string;
     previewDataUrl: string;
   }) {
+    if (scanAbortControllerRef.current) {
+      scanAbortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    scanAbortControllerRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 18_000);
+
     setScanError(null);
     setIsScanningPlant(true);
 
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 25_000);
-
     try {
-      const response = await fetch('/api/v1/species/identify', {
+      const response = await fetch('/api/v1/plantnet/identify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fileName: meta.fileName,
-          mimeType: meta.mimeType,
           imageBase64: meta.cleanBase64,
-          topK: 5,
+          organ: 'auto',
         }),
         signal: controller.signal,
       });
 
       const payload = (await response.json()) as {
         ok?: boolean;
+        status?: 'identified' | 'uncertain' | 'failed';
         identified?: boolean;
-        isPlant?: boolean;
-        statusMessage?: string;
-        modelStatus?: string;
-        scientificName?: string;
+        isUncertain?: boolean;
+        message?: string;
         commonName?: string;
-        kannadaName?: string;
-        confidence?: number;
+        scientificName?: string;
+        family?: string;
+        genus?: string;
+        score?: number;
         confidencePct?: number;
-        classIndex?: number | null;
-        topAlternatives?: PublicPlantScanResult['topAlternatives'];
-        shortPlantInfo?: string;
-        isSupportedByCtrlAgri?: boolean;
+        matches?: Array<{
+          rank: number;
+          commonName: string;
+          scientificName: string;
+          scientificNameWithoutAuthor: string;
+          family: string;
+          genus: string;
+          score: number;
+          confidencePct: number;
+          matchedCropId: SupportedCrop | null;
+        }>;
+        shortDescription?: string;
         matchedCropId?: SupportedCrop | null;
-        matchType?: PublicPlantScanResult['matchType'];
+        isSupportedByCtrlAgri?: boolean;
         cropMaintenanceInfo?: PublicPlantScanResult['cropMaintenanceInfo'];
-        diseaseDetectionNotice?: string;
-        modelInfo?: PublicPlantScanResult['modelInfo'];
+        responseTimeMs?: number;
         analyzedAt?: string;
         error?: string;
       };
 
-      if (!response.ok || !payload.ok) {
+      if (!response.ok || payload.ok === false) {
         setScanError(
           payload.error ??
-            'Microsoft Species Classification service is temporarily unavailable. Your image is preserved — please click Retry Scan.'
+            payload.message ??
+            'Pl@ntNet identification service is temporarily unavailable. Your image is preserved — please click Retry Scan.'
         );
         return;
       }
 
-      const isIdentifiedPlant = Boolean(payload.identified && payload.isPlant);
+      const isIdentifiedPlant = Boolean(
+        payload.identified && payload.status === 'identified'
+      );
+      const topMatches = Array.isArray(payload.matches) ? payload.matches : [];
+      const mappedAlternatives: NonNullable<
+        PublicPlantScanResult['topAlternatives']
+      > = topMatches.slice(0, 5).map((m, idx) => ({
+        rank: m.rank ?? idx + 1,
+        classIndex: idx,
+        commonName: m.commonName,
+        scientificName: m.scientificNameWithoutAuthor || m.scientificName,
+        confidence: m.score,
+        confidencePct: m.confidencePct,
+        matchedCropId: m.matchedCropId ?? null,
+      }));
+
       const mappedResult: PublicPlantScanResult = {
         ok: true,
         isPlant: isIdentifiedPlant,
-        identified: Boolean(payload.identified),
+        identified: isIdentifiedPlant,
         rejectionReason: isIdentifiedPlant
           ? undefined
-          : 'Unable to identify this plant confidently. Please upload a clearer photograph.',
+          : 'Plant identification is uncertain. Please capture another photograph showing clear leaves, flowers, or fruits.',
         statusMessage:
-          payload.statusMessage ??
-          'Unable to identify this plant confidently. Please upload a clearer photograph.',
-        modelStatus: payload.modelStatus ?? 'low-confidence',
+          payload.message ??
+          (isIdentifiedPlant
+            ? 'Identified via Pl@ntNet v2 Botanical Engine'
+            : 'Plant identification is uncertain. Please capture another photograph showing clear leaves, flowers, or fruits.'),
+        modelStatus: payload.status ?? (isIdentifiedPlant ? 'identified' : 'uncertain'),
         commonName: payload.commonName ?? '',
-        kannadaName: payload.kannadaName ?? '',
+        kannadaName: payload.cropMaintenanceInfo?.kannadaName ?? '',
         botanicalName: payload.scientificName ?? '',
         scientificName: payload.scientificName ?? '',
+        family: payload.family ?? 'Unknown family',
+        genus: payload.genus ?? 'Unknown genus',
+        responseTimeMs: payload.responseTimeMs,
         confidenceScore:
-          typeof payload.confidence === 'number' ? payload.confidence : 0,
+          typeof payload.score === 'number' ? payload.score : 0,
         confidencePct:
           typeof payload.confidencePct === 'number'
             ? payload.confidencePct
-            : typeof payload.confidence === 'number'
-            ? Number((payload.confidence * 100).toFixed(2))
+            : typeof payload.score === 'number'
+            ? Number((payload.score * 100).toFixed(1))
             : 0,
-        classIndex: payload.classIndex ?? null,
-        topAlternatives: payload.topAlternatives ?? [],
-        shortPlantInfo: payload.shortPlantInfo ?? '',
+        classIndex: null,
+        topAlternatives: mappedAlternatives,
+        shortPlantInfo:
+          payload.shortDescription ??
+          `${payload.commonName ?? 'Plant'} (${payload.scientificName ?? ''}) — Family: ${payload.family ?? 'N/A'}`,
         isSupportedByCtrlAgri: Boolean(payload.isSupportedByCtrlAgri),
         matchedCropId: payload.matchedCropId ?? null,
-        matchType: payload.matchType ?? 'unidentified',
+        matchType: payload.matchedCropId
+          ? 'exact-species'
+          : isIdentifiedPlant
+          ? 'unsupported-plant'
+          : 'unidentified',
         cropCategory:
           payload.cropMaintenanceInfo?.cropCategory ??
           (payload.isSupportedByCtrlAgri
             ? 'Supported Karnataka Crop'
+            : payload.family
+            ? `Family: ${payload.family}`
             : 'Botanical Species'),
         cropMaintenanceInfo: payload.cropMaintenanceInfo ?? null,
-        diseaseDetectionNotice: payload.diseaseDetectionNotice,
-        modelInfo: payload.modelInfo,
+        modelInfo: {
+          name: 'Pl@ntNet Botanical API',
+          version: 'v2/identify/all',
+          architecture: 'Pl@ntNet Visual Flora Taxonomy Engine',
+          inferenceLatencyMs: payload.responseTimeMs ?? 0,
+          repositoryUrl: 'https://my.plantnet.org/',
+          license: 'Pl@ntNet API',
+        },
         imageQualityResult: isIdentifiedPlant ? 'acceptable' : 'non-leaf',
         analyzedAt: payload.analyzedAt ?? new Date().toISOString(),
       };
@@ -411,16 +486,25 @@ export default function WelcomePage() {
         savedAt: new Date().toISOString(),
       });
     } catch (err) {
+      if (
+        err instanceof DOMException &&
+        err.name === 'AbortError' &&
+        scanAbortControllerRef.current !== controller
+      ) {
+        return;
+      }
       const isTimeout =
         err instanceof DOMException && err.name === 'AbortError';
       setScanError(
         isTimeout
-          ? 'Species identification request timed out. Your photo is preserved — please click Retry Scan.'
-          : 'Could not reach the Microsoft Species Classification backend. Your photo is preserved — please check your connection and click Retry Scan.'
+          ? 'Plant identification request timed out. Your photo is preserved — please click Retry Scan.'
+          : 'Could not reach the Pl@ntNet identification backend. Your photo is preserved — please check your connection and click Retry Scan.'
       );
     } finally {
       window.clearTimeout(timeoutId);
-      setIsScanningPlant(false);
+      if (scanAbortControllerRef.current === controller) {
+        setIsScanningPlant(false);
+      }
     }
   }
 
@@ -548,52 +632,126 @@ export default function WelcomePage() {
 
   return (
     <AppShell workspace="public">
-      <PageHeader
-        breadcrumbs={[{ label: 'Ctrl_Agri' }, { label: 'Overview' }]}
-        title="Calm, field-ready crop monitoring"
-        description="Track crop age in Days After Sowing (DAS), receive live hyper-local microclimate advisories, generate acreage-scaled Karnataka NPK blueprints, and run Gemini AI leaf checks across 40+ crops."
-        actions={
-          isSignedIn ? (
-            <>
-              <Link href="/dashboard">
-                <Button variant="primary">Open Dashboard</Button>
-              </Link>
-              <Link href="/crop-cycles/new">
-                <Button variant="outline">New Crop Cycle</Button>
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link href="/create-account">
-                <Button variant="primary">Create Farm Account</Button>
-              </Link>
-              <Link href="/sign-in">
-                <Button variant="outline">Sign in</Button>
-              </Link>
-            </>
-          )
-        }
-      />
+      {/* Visual Agricultural Hero Banner */}
+      <section className="relative overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-forest-900)] text-white shadow-[var(--shadow-md)]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={AGRI_IMAGES.heroFarmCanopy}
+          alt="Sunlit green Karnataka farmland canopy"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0F3812]/95 via-[#1B5E20]/85 to-black/50" />
 
-      {/* Quick AI Plant Identifier connected to Microsoft SpeciesClassification */}
-      <Card>
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge tone="success">No Login Required</StatusBadge>
-              <StatusBadge tone="info">
-                Microsoft SpeciesClassification ML (5,266 Species)
-              </StatusBadge>
+        <div className="relative z-10 flex flex-col justify-between gap-6 p-5 sm:p-8 md:flex-row md:items-center">
+          <div className="max-w-2xl space-y-3">
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-bold tracking-wide text-white backdrop-blur-xs">
+              <span>🌱 Ctrl_Agri Visual Farming</span>
+              <span>•</span>
+              <span>40+ Karnataka Crops</span>
             </div>
-            <h2 className="text-lg font-bold text-[var(--color-ink)]">
-              Quick AI Plant Identifier (No Login Required)
-            </h2>
-            <p className="text-sm text-[var(--color-ink-muted)]">
-              Upload or snap a plant photograph to run Microsoft Species Classification inference, view top species predictions, and connect to Ctrl_Agri crop maintenance guidance.
+
+            <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
+              See it. Tap it. Understand it. Do it.
+            </h1>
+
+            <p className="text-sm font-medium text-white/90 sm:text-base">
+              Snap a leaf photo to identify your plant, check live field weather, and follow simple visual crop care steps.
             </p>
+
+            {/* 3 Visual Steps Strip */}
+            <div className="grid grid-cols-3 gap-2 pt-1 sm:max-w-lg">
+              <div className="flex items-center gap-2 rounded-[var(--radius-md)] bg-white/15 px-2.5 py-2 backdrop-blur-xs">
+                <AgriFeatureIcon name="camera" className="h-5 w-5 shrink-0 text-[#FBC02D]" />
+                <span className="text-xs font-bold text-white">1. Snap Leaf</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-[var(--radius-md)] bg-white/15 px-2.5 py-2 backdrop-blur-xs">
+                <AgriFeatureIcon name="scan-plant" className="h-5 w-5 shrink-0 text-[#81C784]" />
+                <span className="text-xs font-bold text-white">2. Plant ID</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-[var(--radius-md)] bg-white/15 px-2.5 py-2 backdrop-blur-xs">
+                <AgriFeatureIcon name="crop-health" className="h-5 w-5 shrink-0 text-[#FBC02D]" />
+                <span className="text-xs font-bold text-white">3. Crop Care</span>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-col gap-2.5 sm:flex-row md:flex-col shrink-0">
+            <Button
+              variant="secondary"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-13 gap-2.5 bg-[#FBC02D] text-[#263238] border-transparent font-extrabold hover:bg-[#F9A825] shadow-sm"
+            >
+              <AgriFeatureIcon name="camera" className="h-5 w-5" />
+              <span>Scan My Plant Now</span>
+            </Button>
+
+            {isSignedIn ? (
+              <Link href="/dashboard" className="w-full">
+                <Button
+                  variant="outline"
+                  className="w-full min-h-12 border-white/40 bg-white/15 text-white hover:bg-white/25"
+                >
+                  Open Farmer Dashboard
+                </Button>
+              </Link>
+            ) : (
+              <div className="flex gap-2">
+                <Link href="/create-account" className="flex-1">
+                  <Button
+                    variant="outline"
+                    className="w-full min-h-12 border-white/40 bg-white/15 text-white hover:bg-white/25"
+                  >
+                    Create Account
+                  </Button>
+                </Link>
+                <Link href="/sign-in" className="flex-1">
+                  <Button
+                    variant="outline"
+                    className="w-full min-h-12 border-white/40 bg-white/10 text-white hover:bg-white/20"
+                  >
+                    Sign In
+                  </Button>
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Flagship Visual Plant Scanner connected to Pl@ntNet v2 API */}
+      <Card className="border-2 border-[var(--color-leaf-500)]/40 bg-gradient-to-br from-white via-white to-[var(--color-leaf-50)]/60">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-4">
+            <div className="relative hidden h-20 w-20 shrink-0 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] shadow-xs sm:block">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={AGRI_IMAGES.plantScannerLeaf}
+                alt="Healthy green plant leaf close-up"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 flex items-center justify-center bg-black/25 text-white">
+                <AgriFeatureIcon name="scan-plant" className="h-8 w-8" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge tone="success">No Login Required</StatusBadge>
+                <StatusBadge tone="info">Pl@ntNet v2 Botanical Engine</StatusBadge>
+              </div>
+              <h2 className="text-xl font-extrabold text-[var(--color-ink)]">
+                Quick AI Plant Identifier
+              </h2>
+              <p className="text-sm text-[var(--color-ink-muted)]">
+                Tap Camera or Upload to identify any plant leaf, flower, or fruit in seconds.
+              </p>
+            </div>
+          </div>
+
+          {/* Large Touch-Friendly Camera & Upload Buttons */}
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             <input
               ref={fileInputRef}
               type="file"
@@ -603,21 +761,47 @@ export default function WelcomePage() {
               className="hidden"
               aria-label="Take Photo or Upload Leaf/Plant Image"
             />
+            <input
+              ref={galleryInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/*"
+              onChange={handleQuickPlantPhotoChange}
+              className="hidden"
+              aria-label="Upload Plant Image from Gallery"
+            />
+
             <Button
               variant="primary"
               onClick={() => fileInputRef.current?.click()}
               disabled={isScanningPlant}
+              className="min-h-13 gap-2.5 px-5 text-base font-extrabold shadow-xs"
             >
-              {isScanningPlant
-                ? 'Analyzing Plant Species...'
-                : 'Take Photo or Upload Leaf/Plant Image'}
+              <AgriFeatureIcon name="camera" className="h-6 w-6" />
+              <span>
+                {isScanningPlant
+                  ? 'Identifying your plant...'
+                  : 'Take Photo'}
+              </span>
             </Button>
+
+            <Button
+              variant="secondary"
+              onClick={() => galleryInputRef.current?.click()}
+              disabled={isScanningPlant}
+              className="min-h-13 gap-2.5 px-5 text-base font-bold"
+            >
+              <AgriFeatureIcon name="upload" className="h-6 w-6" />
+              <span>Upload Photo</span>
+            </Button>
+
             {pendingScanFileMeta && !isScanningPlant && (
               <Button
                 variant="outline"
                 onClick={() => void runMicrosoftSpeciesScan(pendingScanFileMeta)}
+                className="min-h-13 gap-2"
               >
-                Scan / Analyze Plant
+                <AgriFeatureIcon name="retry" className="h-5 w-5" />
+                <span>Re-Scan</span>
               </Button>
             )}
           </div>
@@ -626,10 +810,13 @@ export default function WelcomePage() {
         {scanError && (
           <div
             role="alert"
-            className="mt-4 rounded-[var(--radius-md)] border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B]"
+            className="mt-4 rounded-[var(--radius-md)] border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#991B1B]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-semibold">{scanError}</p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AgriFeatureIcon name="warning" className="h-6 w-6 shrink-0 text-[#DC2626]" />
+                <p className="font-bold">{scanError}</p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {pendingScanFileMeta && (
                   <Button
@@ -646,7 +833,7 @@ export default function WelcomePage() {
                   variant="ghost"
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  Upload Another Photo
+                  Try Another Photo
                 </Button>
               </div>
             </div>
@@ -654,51 +841,54 @@ export default function WelcomePage() {
         )}
 
         {(scanPreviewBase64 || isScanningPlant) && (
-          <div className="mt-4 rounded-[var(--radius-lg)] border border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] p-4">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <div className="mt-5 rounded-[var(--radius-lg)] border border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] p-4 sm:p-5">
+            <div className="flex flex-col gap-5 md:flex-row md:items-start">
               {scanPreviewBase64 && (
-                <div className="space-y-2 shrink-0 sm:w-48">
-                  <div className="relative h-40 w-full overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-black/5">
+                <div className="space-y-2.5 shrink-0 md:w-56">
+                  <div className="relative h-48 w-full overflow-hidden rounded-[var(--radius-lg)] border-2 border-[var(--color-forest-900)]/30 bg-black/5 shadow-xs">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={scanPreviewBase64}
                       alt="Uploaded leaf or plant sample preview"
                       className="h-full w-full object-cover"
                     />
+                    {isScanningPlant && (
+                      <div className="pointer-events-none absolute inset-0 overflow-hidden bg-[var(--color-forest-900)]/15">
+                        <div className="animate-scan-sweep h-1.5 w-full bg-[#4CAF50] shadow-[0_0_12px_#4CAF50]" />
+                      </div>
+                    )}
                   </div>
                   {pendingScanFileMeta && (
-                    <div className="flex flex-col gap-1.5">
-                      <Button
-                        variant="secondary"
-                        className="w-full justify-center text-xs"
-                        onClick={() =>
-                          void runMicrosoftSpeciesScan(pendingScanFileMeta)
-                        }
-                        disabled={isScanningPlant}
-                      >
-                        {isScanningPlant
-                          ? 'Running Inference...'
-                          : 'Re-Run Species Scan'}
-                      </Button>
-                    </div>
+                    <Button
+                      variant="secondary"
+                      className="w-full justify-center text-xs"
+                      onClick={() =>
+                        void runMicrosoftSpeciesScan(pendingScanFileMeta)
+                      }
+                      disabled={isScanningPlant}
+                    >
+                      {isScanningPlant
+                        ? 'Identifying your plant...'
+                        : 'Re-Run Plant Identification'}
+                    </Button>
                   )}
                 </div>
               )}
 
-              <div className="min-w-0 flex-1 space-y-3">
+              <div className="min-w-0 flex-1 space-y-4">
                 {isScanningPlant && (
                   <div
                     role="status"
                     aria-live="polite"
-                    className="flex items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+                    className="flex items-center gap-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-xs"
                   >
-                    <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-[var(--color-forest-900)] border-t-transparent" />
+                    <span className="inline-block h-8 w-8 shrink-0 animate-spin rounded-full border-3 border-[var(--color-forest-900)] border-t-transparent" />
                     <div>
-                      <p className="text-sm font-bold text-[var(--color-ink)]">
-                        Running Microsoft SpeciesClassification ONNX inference...
+                      <p className="text-base font-extrabold text-[var(--color-ink)]">
+                        Identifying your plant...
                       </p>
-                      <p className="text-xs text-[var(--color-ink-muted)]">
-                        Evaluating 560×560 NCHW tensor across 5,266 plant &amp; botanical species classes.
+                      <p className="text-xs font-medium text-[var(--color-ink-muted)]">
+                        Matching leaf, flower, and fruit features with Pl@ntNet.
                       </p>
                     </div>
                   </div>
@@ -707,23 +897,24 @@ export default function WelcomePage() {
                 {!isScanningPlant && scanResult && !scanResult.isPlant && (
                   <div
                     role="alert"
-                    className="rounded-[var(--radius-md)] border border-[#F59E0B] bg-[#FFFBEB] p-4 text-[#92400E]"
+                    className="rounded-[var(--radius-lg)] border-2 border-[#F59E0B] bg-[#FFFBEB] p-4 text-[#92400E]"
                   >
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-start gap-3.5">
                       <span
                         aria-hidden="true"
-                        className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-sm font-bold text-[#B45309]"
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-[#B45309]"
                       >
-                        !
+                        <AgriFeatureIcon name="warning" className="h-6 w-6" />
                       </span>
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <h3 className="text-sm font-bold text-[#78350F]">
-                          Unable to identify this plant confidently. Please upload a clearer photograph.
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <h3 className="text-base font-extrabold text-[#78350F]">
+                          Plant identification is uncertain. Please capture another photograph showing clear leaves, flowers, or fruits.
                         </h3>
-                        <p className="text-xs text-[#92400E]">
-                          The Microsoft Species Classification model could not verify a clear plant species in this image (model status: {scanResult.modelStatus ?? 'low-confidence'}). Never forcing an uncertain species prediction.
+                        <p className="text-xs font-medium text-[#92400E]">
+                          {scanResult.statusMessage ||
+                            'Move closer to a well-lit leaf or flower and try again.'}
                         </p>
-                        <div className="pt-2 flex flex-wrap gap-2">
+                        <div className="pt-2 flex flex-wrap gap-2.5">
                           <Button
                             variant="primary"
                             onClick={() => fileInputRef.current?.click()}
@@ -753,28 +944,26 @@ export default function WelcomePage() {
                 )}
 
                 {!isScanningPlant && scanResult && scanResult.isPlant && (
-                  <div className="space-y-3">
-                    {/* Identified Plant Result Card */}
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 space-y-3">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="flex items-center gap-3">
-                          {scanResult.matchedCropId && (
-                            <CropIllustration
+                  <div className="space-y-4">
+                    {/* Visual Identified Plant Species Card */}
+                    <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-5 shadow-xs space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex items-center gap-3.5">
+                          {scanResult.matchedCropId ? (
+                            <CropPhotoThumb
                               crop={scanResult.matchedCropId}
-                              className="h-12 w-12 shrink-0"
+                              className="h-16 w-16 rounded-[var(--radius-lg)]"
+                            />
+                          ) : (
+                            <CropIllustration
+                              crop="tomato"
+                              className="h-14 w-14 shrink-0"
                             />
                           )}
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
-                                Identified Plant Species
-                              </span>
                               <StatusBadge tone="success">
-                                {(scanResult.confidencePct ??
-                                  Math.round(
-                                    scanResult.confidenceScore * 100
-                                  )).toFixed(1)}
-                                % Confidence
+                                ✓ Plant Identified
                               </StatusBadge>
                               <StatusBadge
                                 tone={
@@ -783,19 +972,20 @@ export default function WelcomePage() {
                                     : 'neutral'
                                 }
                               >
-                                {scanResult.isSupportedByCtrlAgri
-                                  ? `Supported: ${scanResult.cropCategory}`
-                                  : 'Botanical Species (Outside 40-Crop Catalog)'}
+                                {scanResult.family
+                                  ? `Family: ${scanResult.family}`
+                                  : scanResult.cropCategory}
                               </StatusBadge>
                             </div>
-                            <h3 className="mt-1 text-xl font-bold text-[var(--color-ink)]">
+                            <h3 className="mt-1 text-2xl font-extrabold text-[var(--color-ink)]">
                               {scanResult.commonName}
                             </h3>
                             <p className="text-sm font-medium text-[var(--color-ink-muted)]">
                               {scanResult.kannadaName ? (
-                                <>{scanResult.kannadaName} • </>
+                                <span className="font-bold text-[var(--color-forest-900)]">
+                                  {scanResult.kannadaName} •{' '}
+                                </span>
                               ) : null}
-                              Scientific Name:{' '}
                               <span className="italic font-semibold text-[var(--color-ink)]">
                                 {scanResult.scientificName ||
                                   scanResult.botanicalName}
@@ -804,64 +994,85 @@ export default function WelcomePage() {
                           </div>
                         </div>
 
-                        <Button
-                          variant="ghost"
-                          onClick={handleResetQuickScan}
-                        >
-                          Scan Another Plant
-                        </Button>
-                      </div>
-
-                      {/* Short Plant Information & Model Identification Status */}
-                      <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3 text-xs space-y-1.5">
-                        <p className="text-[var(--color-ink)] leading-relaxed">
-                          <span className="font-bold">Plant Information: </span>
-                          {scanResult.shortPlantInfo}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--color-ink-muted)]">
-                          <span>
-                            <strong className="text-[var(--color-ink)]">
-                              Model Status:
-                            </strong>{' '}
-                            {scanResult.statusMessage || scanResult.modelStatus}
-                          </span>
-                          {scanResult.modelInfo && (
-                            <span>
-                              <strong className="text-[var(--color-ink)]">
-                                Model:
-                              </strong>{' '}
-                              {scanResult.modelInfo.name} (
-                              {scanResult.modelInfo.version} •{' '}
-                              {scanResult.modelInfo.inferenceLatencyMs}ms)
-                            </span>
-                          )}
+                        {/* Visual Confidence Ring */}
+                        <div className="flex items-center gap-3">
+                          <CircularProgressRing
+                            value={
+                              scanResult.confidencePct ??
+                              Math.round(scanResult.confidenceScore * 100)
+                            }
+                            max={100}
+                            size={64}
+                            label={`${(
+                              scanResult.confidencePct ??
+                              Math.round(scanResult.confidenceScore * 100)
+                            ).toFixed(0)}%`}
+                            sublabel="Match"
+                            tone="green"
+                          />
                         </div>
                       </div>
 
-                      {/* Top Alternative Species */}
+                      {/* Visual Confidence Bar */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <span className="text-[var(--color-ink-muted)]">
+                            Identification Confidence
+                          </span>
+                          <span className="text-[var(--color-forest-900)]">
+                            {(
+                              scanResult.confidencePct ??
+                              Math.round(scanResult.confidenceScore * 100)
+                            ).toFixed(1)}
+                            % Confidence
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-leaf-100)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--color-forest-900)] transition-all duration-300"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(
+                                  8,
+                                  scanResult.confidencePct ??
+                                    Math.round(scanResult.confidenceScore * 100)
+                                )
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Top Alternative Species as Compact Visual Cards */}
                       {scanResult.topAlternatives &&
                         scanResult.topAlternatives.length > 0 && (
-                          <div className="space-y-1.5">
-                            <p className="text-xs font-bold uppercase tracking-wide text-[var(--color-ink-muted)]">
-                              Top Alternative Species Predictions
+                          <div className="space-y-2 pt-1">
+                            <p className="text-xs font-extrabold uppercase tracking-wide text-[var(--color-ink-muted)]">
+                              Top Botanical Matches
                             </p>
-                            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               {scanResult.topAlternatives
                                 .slice(0, 4)
                                 .map((alt) => (
                                   <div
                                     key={`${alt.classIndex}-${alt.rank}`}
-                                    className="flex items-center justify-between rounded border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-2.5 py-1.5 text-xs"
+                                    className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-2.5 text-xs"
                                   >
-                                    <div className="min-w-0 pr-2">
-                                      <p className="truncate font-semibold text-[var(--color-ink)]">
-                                        #{alt.rank} {alt.commonName}
-                                      </p>
-                                      <p className="truncate text-[11px] italic text-[var(--color-ink-muted)]">
-                                        {alt.scientificName}
-                                      </p>
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-leaf-100)] font-extrabold text-[var(--color-forest-900)]">
+                                        {alt.rank}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <p className="truncate font-bold text-[var(--color-ink)]">
+                                          {alt.commonName}
+                                        </p>
+                                        <p className="truncate text-[11px] italic text-[var(--color-ink-muted)]">
+                                          {alt.scientificName}
+                                        </p>
+                                      </div>
                                     </div>
-                                    <span className="shrink-0 rounded bg-[var(--color-surface)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-ink)] border border-[var(--color-border)]">
+                                    <span className="shrink-0 rounded-md bg-[var(--color-surface)] px-2 py-1 text-xs font-extrabold text-[var(--color-forest-900)] border border-[var(--color-border)]">
                                       {alt.confidencePct.toFixed(1)}%
                                     </span>
                                   </div>
@@ -869,25 +1080,45 @@ export default function WelcomePage() {
                             </div>
                           </div>
                         )}
+
+                      {/* Expandable Botanical Details */}
+                      <details className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3.5 py-2.5 text-xs">
+                        <summary className="cursor-pointer font-bold text-[var(--color-forest-900)]">
+                          More botanical details ({scanResult.family} •{' '}
+                          {scanResult.modelInfo?.inferenceLatencyMs ?? 0} ms)
+                        </summary>
+                        <div className="mt-2 space-y-1 text-[var(--color-ink-muted)]">
+                          <p className="text-[var(--color-ink)]">
+                            {scanResult.shortPlantInfo}
+                          </p>
+                          <p>
+                            Family: <strong>{scanResult.family}</strong> • Genus:{' '}
+                            <strong>{scanResult.genus}</strong>
+                          </p>
+                        </div>
+                      </details>
                     </div>
 
-                    {/* Connected Ctrl_Agri Crop Information & Maintenance Guidance (only when supported) */}
+                    {/* Visual Crop Care Cards when supported by Ctrl_Agri */}
                     {scanResult.isSupportedByCtrlAgri &&
                       scanResult.cropMaintenanceInfo && (
-                        <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 space-y-3">
+                        <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-5 space-y-3.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <span className="text-xs font-bold uppercase tracking-wide text-[var(--color-forest-900)]">
-                                Connected Ctrl_Agri Crop Maintenance Guidance
+                            <div className="flex items-center gap-2.5">
+                              <span className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-leaf-50)] text-[var(--color-forest-900)]">
+                                <AgriFeatureIcon name="sprout" className="h-6 w-6" />
                               </span>
-                              <h4 className="text-sm font-bold text-[var(--color-ink)]">
-                                {scanResult.cropMaintenanceInfo.cropName} (
-                                {scanResult.cropMaintenanceInfo.botanicalName}) —
-                                Karnataka Cultivation Profile
-                              </h4>
+                              <div>
+                                <h4 className="text-base font-extrabold text-[var(--color-ink)]">
+                                  {scanResult.cropMaintenanceInfo.cropName} Care Guide
+                                </h4>
+                                <p className="text-xs text-[var(--color-ink-muted)]">
+                                  {scanResult.cropMaintenanceInfo.karnatakaRegions}
+                                </p>
+                              </div>
                             </div>
                             <Button
-                              variant="outline"
+                              variant="primary"
                               onClick={handleStartCropCycleFromScan}
                             >
                               Start {scanResult.cropMaintenanceInfo.cropName} Cycle
@@ -895,118 +1126,97 @@ export default function WelcomePage() {
                           </div>
 
                           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
-                            <div className="rounded border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-2.5">
-                              <p className="font-bold text-[var(--color-ink)]">
-                                Regions &amp; Season
-                              </p>
-                              <p className="mt-0.5 text-[var(--color-ink-muted)]">
-                                {scanResult.cropMaintenanceInfo.karnatakaRegions}
-                              </p>
-                              <p className="mt-1 font-medium text-[var(--color-ink)]">
-                                Season: {scanResult.cropMaintenanceInfo.season} (
-                                {scanResult.cropMaintenanceInfo.cropDurationDays}{' '}
-                                days)
-                              </p>
+                            <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
+                              <AgriFeatureIcon
+                                name="my-crops"
+                                className="h-5 w-5 shrink-0 text-[var(--color-forest-900)]"
+                              />
+                              <div>
+                                <p className="font-extrabold text-[var(--color-ink)]">
+                                  Season &amp; Days
+                                </p>
+                                <p className="mt-0.5 font-semibold text-[var(--color-ink-muted)]">
+                                  {scanResult.cropMaintenanceInfo.season} •{' '}
+                                  {scanResult.cropMaintenanceInfo.cropDurationDays} days
+                                </p>
+                              </div>
                             </div>
 
-                            <div className="rounded border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-2.5">
-                              <p className="font-bold text-[var(--color-ink)]">
-                                Soil &amp; Optimal Climate
-                              </p>
-                              <p className="mt-0.5 text-[var(--color-ink-muted)]">
-                                {scanResult.cropMaintenanceInfo.soilType} (pH{' '}
-                                {scanResult.cropMaintenanceInfo.optimalSoilPh})
-                              </p>
-                              <p className="mt-1 font-medium text-[var(--color-ink)]">
-                                Temp:{' '}
-                                {scanResult.cropMaintenanceInfo.optimalTempC}°C •
-                                Humidity:{' '}
-                                {
-                                  scanResult.cropMaintenanceInfo
-                                    .optimalHumidityPct
-                                }
-                                %
-                              </p>
+                            <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
+                              <AgriFeatureIcon
+                                name="temperature"
+                                className="h-5 w-5 shrink-0 text-[#D97706]"
+                              />
+                              <div>
+                                <p className="font-extrabold text-[var(--color-ink)]">
+                                  Soil &amp; Climate
+                                </p>
+                                <p className="mt-0.5 font-semibold text-[var(--color-ink-muted)]">
+                                  {scanResult.cropMaintenanceInfo.optimalTempC}°C • pH{' '}
+                                  {scanResult.cropMaintenanceInfo.optimalSoilPh}
+                                </p>
+                              </div>
                             </div>
 
-                            <div className="rounded border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-2.5">
-                              <p className="font-bold text-[var(--color-ink)]">
-                                Irrigation &amp; Watering Plan
-                              </p>
-                              <p className="mt-0.5 text-[var(--color-ink-muted)]">
-                                {scanResult.cropMaintenanceInfo.irrigationMethod}{' '}
-                                ({scanResult.cropMaintenanceInfo.waterRequirementMm}{' '}
-                                mm)
-                              </p>
-                              <p className="mt-1 font-medium text-[var(--color-ink)]">
-                                {
-                                  scanResult.cropMaintenanceInfo
-                                    .wateringSchedulePlan
-                                }
-                              </p>
+                            <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
+                              <AgriFeatureIcon
+                                name="water"
+                                className="h-5 w-5 shrink-0 text-[#1E40AF]"
+                              />
+                              <div>
+                                <p className="font-extrabold text-[var(--color-ink)]">
+                                  Watering Plan
+                                </p>
+                                <p className="mt-0.5 font-semibold text-[var(--color-ink-muted)]">
+                                  {scanResult.cropMaintenanceInfo.irrigationMethod} (
+                                  {scanResult.cropMaintenanceInfo.waterRequirementMm} mm)
+                                </p>
+                              </div>
                             </div>
                           </div>
-
-                          {scanResult.cropMaintenanceInfo
-                            .preventiveMaintenanceTips.length > 0 && (
-                            <div className="rounded border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-2.5 text-xs">
-                              <p className="font-bold text-[var(--color-ink)]">
-                                General Preventive Maintenance Practices:
-                              </p>
-                              <ul className="mt-1 list-disc pl-4 space-y-0.5 text-[var(--color-ink-muted)]">
-                                {scanResult.cropMaintenanceInfo.preventiveMaintenanceTips.map(
-                                  (tip, idx) => (
-                                    <li key={idx}>{tip}</li>
-                                  )
-                                )}
-                              </ul>
-                            </div>
-                          )}
                         </div>
                       )}
 
-                    {/* Important Distinction & Separate Disease / Crop Health Workflow Card */}
-                    <div className="rounded-[var(--radius-md)] border border-[var(--color-forest-900)]/30 bg-[var(--color-leaf-50)]/60 p-4">
-                      <div className="flex items-start gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-forest-900)] text-xs font-bold text-white"
-                        >
-                          🌿
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <h4 className="text-sm font-bold text-[var(--color-ink)]">
-                            Species Identification Complete — Separate Crop Health &amp; Disease Analysis Available
-                          </h4>
-                          <p className="mt-1 text-xs font-semibold text-[var(--color-forest-900)]">
-                            {scanResult.diseaseDetectionNotice ||
-                              'Species identification is NOT disease detection. No plant disease or chemical treatment is assumed from species identification alone.'}
-                          </p>
-                          <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-                            Your scanned photo of{' '}
-                            <span className="font-semibold text-[var(--color-ink)]">
-                              {scanResult.commonName}
-                            </span>{' '}
-                            is saved in this session. Continue to the separate Crop Health &amp; Leaf Disease Analysis workflow to inspect leaf symptoms, 0–100 health score, and live Open-Meteo weather risks.
-                          </p>
-                          <div className="mt-3 flex flex-wrap gap-2.5">
-                            <Button
-                              variant="primary"
-                              onClick={handleSignInForFullReport}
-                            >
-                              {isSignedIn
-                                ? 'Open Separate Disease & Health Scanner'
-                                : 'Sign in for Separate Disease & Health Analysis'}
-                            </Button>
-                            {!isSignedIn && (
-                              <Button
-                                variant="outline"
-                                onClick={handleCreateAccountForFullReport}
-                              >
-                                Create Free Farm Account
-                              </Button>
-                            )}
+                    {/* Next Action: Separate Crop Health & Leaf Check */}
+                    <div className="rounded-[var(--radius-lg)] border border-[var(--color-forest-900)]/30 bg-[var(--color-leaf-50)] p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-3">
+                          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-forest-900)] text-white">
+                            <AgriFeatureIcon name="crop-health" className="h-6 w-6" />
+                          </span>
+                          <div>
+                            <h4 className="text-sm font-extrabold text-[var(--color-ink)]">
+                              Check Leaf Health &amp; Disease Symptoms
+                            </h4>
+                            <p className="mt-0.5 text-xs font-medium text-[var(--color-ink-muted)]">
+                              Species ID does not assume disease. Run a full leaf health check with live weather risk.
+                            </p>
                           </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 shrink-0">
+                          <Button
+                            variant="primary"
+                            onClick={handleSignInForFullReport}
+                          >
+                            {isSignedIn
+                              ? 'Open Leaf Health Scanner'
+                              : 'Sign in for Health Check'}
+                          </Button>
+                          {!isSignedIn && (
+                            <Button
+                              variant="outline"
+                              onClick={handleCreateAccountForFullReport}
+                            >
+                              Create Account
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            onClick={handleResetQuickScan}
+                          >
+                            Scan Another
+                          </Button>
                         </div>
                       </div>
                     </div>
@@ -1018,17 +1228,18 @@ export default function WelcomePage() {
         )}
       </Card>
 
-      <section aria-labelledby="crop-grid-heading" className="space-y-3">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      {/* Visual 40-Crop Karnataka Catalog */}
+      <section aria-labelledby="crop-grid-heading" className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2
               id="crop-grid-heading"
-              className="text-base font-bold text-[var(--color-ink)]"
+              className="text-lg font-extrabold text-[var(--color-ink)]"
             >
-              Select a Crop to Start a Cycle
+              Tap Your Crop to Start ({filteredCrops.length} of {CROP_CATALOG.length})
             </h2>
-            <p className="text-xs text-[var(--color-ink-muted)]">
-              Showing {filteredCrops.length} of {CROP_CATALOG.length} Karnataka crops
+            <p className="text-xs font-medium text-[var(--color-ink-muted)]">
+              Instant Kannada, English &amp; regional crop search
             </p>
           </div>
 
@@ -1037,15 +1248,15 @@ export default function WelcomePage() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search 40+ crops..."
+              placeholder="Search Tomato, Paddy, Ragi, Coffee..."
               aria-label="Search 40+ crops"
-              className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-forest-900)] focus:outline-none focus:ring-2 focus:ring-[var(--color-forest-900)]/20"
+              className="w-full min-h-11 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-forest-900)] focus:outline-none focus:ring-2 focus:ring-[var(--color-forest-900)]/20"
             />
             {searchQuery.trim().length > 0 && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-xs font-semibold text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-xs font-bold text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
               >
                 Clear
               </button>
@@ -1053,9 +1264,38 @@ export default function WelcomePage() {
           </div>
         </div>
 
+        {/* Visual Category Filter Bar */}
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { id: 'all', label: '🌱 All Crops (40)' },
+              { id: 'vegetables', label: '🍅 Vegetables & Spices' },
+              { id: 'grains', label: '🌾 Grains, Millets & Pulses' },
+              { id: 'plantation', label: '☕ Plantation & Cash' },
+              { id: 'fruits-flowers', label: '🥭 Fruits & Flowers' },
+            ] as const
+          ).map((tab) => {
+            const active = cropGroup === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setCropGroup(tab.id)}
+                className={`min-h-10 rounded-[var(--radius-md)] px-3.5 py-1.5 text-xs font-extrabold transition-all ${
+                  active
+                    ? 'bg-[var(--color-forest-900)] text-white shadow-xs'
+                    : 'border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)] hover:bg-[var(--color-leaf-50)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         {filteredCrops.length === 0 ? (
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center">
-            <p className="text-sm font-semibold text-[var(--color-ink)]">
+          <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-8 text-center">
+            <p className="text-base font-bold text-[var(--color-ink)]">
               No crops matched &ldquo;{searchQuery}&rdquo;
             </p>
             <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
@@ -1063,28 +1303,42 @@ export default function WelcomePage() {
             </p>
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              className="mt-3 inline-flex items-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] px-3 py-1.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]"
+              onClick={() => {
+                setSearchQuery('');
+                setCropGroup('all');
+              }}
+              className="mt-3 inline-flex min-h-10 items-center rounded-[var(--radius-md)] border border-[var(--color-border-strong)] px-4 py-2 text-xs font-bold text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]"
             >
               Show all {CROP_CATALOG.length} crops
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {filteredCrops.map((crop) => (
               <button
                 key={crop.id}
                 type="button"
                 onClick={() => handleCropCardClick(crop)}
-                className="group flex items-center gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 text-left transition hover:border-[var(--color-forest-900)] hover:bg-[var(--color-leaf-50)]/40 focus:outline-none focus:ring-2 focus:ring-[var(--color-forest-900)]"
+                className="group flex flex-col justify-between gap-2.5 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-[var(--color-forest-900)] hover:bg-[var(--color-leaf-50)]/50 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-forest-900)]"
               >
-                <CropIllustration
-                  crop={crop.id}
-                  className="h-9 w-9 shrink-0 transition-transform group-hover:scale-105"
-                />
-                <span className="line-clamp-2 text-xs font-semibold leading-snug text-[var(--color-ink)] group-hover:text-[var(--color-forest-900)]">
-                  {crop.label}
-                </span>
+                <div className="flex items-center gap-3">
+                  <CropIllustration
+                    crop={crop.id}
+                    className="h-12 w-12 shrink-0 transition-transform group-hover:scale-105"
+                  />
+                  <div className="min-w-0">
+                    <p className="line-clamp-2 text-sm font-extrabold leading-snug text-[var(--color-ink)] group-hover:text-[var(--color-forest-900)]">
+                      {crop.label}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] font-semibold text-[var(--color-ink-muted)]">
+                      {crop.typicalCycleDays}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between border-t border-[var(--color-border)]/70 pt-2 text-[11px] font-bold text-[var(--color-forest-900)]">
+                  <span className="truncate">{crop.category}</span>
+                  <span aria-hidden="true">→</span>
+                </div>
               </button>
             ))}
           </div>
@@ -1093,8 +1347,9 @@ export default function WelcomePage() {
 
       <Card>
         <CardHeader
-          title="Get Started with Ctrl_Agri"
-          description="Sign in with your Google account or register your farm profile to track crop cycles, live Open-Meteo field weather, and bilingual English & Kannada Gemini AI scouting reports."
+          icon={<AgriFeatureIcon name="sprout" className="h-6 w-6" />}
+          title="Start Your Visual Farm Dashboard"
+          description="Track crop age (DAS), live rain & spray alerts, 6-sample field visits, and simple daily watering & fertilizer tasks."
         />
         <div className="mt-4 flex flex-wrap gap-3">
           <Link href="/create-account">
@@ -1121,41 +1376,44 @@ export default function WelcomePage() {
           onClick={() => setPromptCrop(null)}
         >
           <div
-            className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-xl"
+            className="w-full max-w-md rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3">
-              <CropIllustration
+            <div className="flex items-center gap-3.5">
+              <CropPhotoThumb
                 crop={promptCrop.id}
-                className="h-11 w-11 shrink-0"
+                className="h-14 w-14 rounded-[var(--radius-md)]"
               />
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
+                <p className="text-xs font-bold uppercase tracking-wide text-[var(--color-forest-900)]">
                   Selected Crop
                 </p>
                 <h3
                   id="auth-prompt-title"
-                  className="truncate text-lg font-bold text-[var(--color-ink)]"
+                  className="truncate text-lg font-extrabold text-[var(--color-ink)]"
                 >
                   {promptCrop.label}
                 </h3>
+                <p className="text-xs font-medium text-[var(--color-ink-muted)]">
+                  {promptCrop.category} • {promptCrop.typicalCycleDays}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPromptCrop(null)}
                 aria-label="Close dialog"
-                className="rounded-md p-1.5 text-sm font-semibold text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
+                className="rounded-md p-2 text-sm font-bold text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
               >
                 ✕
               </button>
             </div>
 
-            <p className="mt-3 text-sm text-[var(--color-ink-muted)]">
-              Sign in to your existing farm account or create a new farm account to start your{' '}
-              <span className="font-semibold text-[var(--color-ink)]">
+            <p className="mt-3.5 text-sm text-[var(--color-ink-muted)]">
+              Create your farm account or sign in to start your{' '}
+              <span className="font-bold text-[var(--color-ink)]">
                 {promptCrop.label}
               </span>{' '}
-              crop cycle. Your selected plant will be saved automatically.
+              crop cycle.
             </p>
 
             <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
@@ -1171,7 +1429,7 @@ export default function WelcomePage() {
                 className="w-full justify-center"
                 onClick={handleContinueToSignIn}
               >
-                Sign in to Existing Account
+                Sign In
               </Button>
             </div>
           </div>

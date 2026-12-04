@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { AppShell } from '@/components/ui/AppShell';
 import { Button } from '@/components/ui/Button';
-import { Card, CardHeader } from '@/components/ui/Card';
+import { Card } from '@/components/ui/Card';
+import { AGRI_IMAGES, AgriFeatureIcon } from '@/components/ui/CropVisuals';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState, LoadingState } from '@/components/ui/States';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { formatAreaWithNormalized } from '@/lib/agronomy/units';
 import { useDemoWorkspace } from '@/lib/storage/useDemoWorkspace';
 
 export default function FarmsPage() {
@@ -18,13 +20,16 @@ export default function FarmsPage() {
       <PageHeader
         breadcrumbs={[
           { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Farms' },
+          { label: 'My Farms' },
         ]}
-        title="Farms"
-        description="Manage your farm locations, land area, and linked crop cycles."
+        title="My Farm Plots"
+        description="View your registered farm plots, land area, and planted crops."
         actions={
           <Link href="/create-account">
-            <Button variant="primary">Add Farm</Button>
+            <Button variant="primary" className="gap-2">
+              <AgriFeatureIcon name="farm" className="h-5 w-5" />
+              <span>+ Add Farm Plot</span>
+            </Button>
           </Link>
         }
       />
@@ -44,18 +49,40 @@ export default function FarmsPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {farms.map((farm) => (
-            <Card key={farm.id}>
-              <CardHeader
-                title={farm.name}
-                description={`${farm.area} ${farm.areaUnit}`}
-                action={<StatusBadge tone="success">Active Plot</StatusBadge>}
-              />
-              <div className="mt-4 flex flex-wrap gap-2">
+            <Card key={farm.id} className="overflow-hidden p-0">
+              <div className="relative h-32 w-full overflow-hidden bg-[var(--color-forest-900)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={AGRI_IMAGES.heroFarmCanopy}
+                  alt={`${farm.name} farm landscape`}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
+                <div className="absolute inset-x-4 bottom-3 flex items-end justify-between gap-2 text-white">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-white/20 backdrop-blur-xs">
+                      <AgriFeatureIcon name="farm" className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <h2 className="text-lg font-extrabold text-white">
+                        {farm.name}
+                      </h2>
+                      <p className="text-xs font-semibold text-white/90">
+                        {formatAreaWithNormalized(farm.area, farm.areaUnit)}
+                      </p>
+                    </div>
+                  </div>
+                  <StatusBadge tone="success">Active Plot</StatusBadge>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 p-4">
                 <Link href={`/farms/${farm.id}`}>
-                  <Button variant="outline">View Farm Details</Button>
+                  <Button variant="primary">View Farm Details</Button>
                 </Link>
                 <Link href="/crop-cycles">
-                  <Button variant="secondary">Crop Cycles</Button>
+                  <Button variant="secondary">My Crops</Button>
                 </Link>
               </div>
             </Card>
