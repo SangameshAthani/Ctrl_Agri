@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import type { NextResponse } from 'next/server';
 import type { WorkspaceRole } from '@/lib/navigation';
 
 export const SESSION_COOKIE_NAME = 'ctrl_agri_session';
@@ -6,8 +7,13 @@ export const SESSION_COOKIE_NAME = 'ctrl_agri_session';
 export interface SessionPayload {
   userId: string;
   role: WorkspaceRole;
+  name?: string;
+  contactValue?: string;
   exp: number;
+  iat?: number;
 }
+
+const EPHEMERAL_DEV_SECRET = randomBytes(32).toString('hex');
 
 function getAuthSecret(): string {
   const secret = process.env.AUTH_SECRET;
@@ -19,8 +25,7 @@ function getAuthSecret(): string {
       'AUTH_SECRET environment variable must be set (min 16 chars) in production.',
     );
   }
-  // Development-only ephemeral fallback when AUTH_SECRET is not yet set
-  return 'dev-only-ephemeral-secret-replace-me';
+  return EPHEMERAL_DEV_SECRET;
 }
 
 export function hashPassword(password: string): string {
@@ -38,11 +43,22 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return timingSafeEqual(derived, original);
 }
 
-export function signSessionToken(payload: Omit<SessionPayload, 'exp'>): string {
-  const maxAgeSec = Number(process.env.AUTH_SESSION_MAX_AGE_SECONDS ?? 604800);
+export function signSessionToken(
+  payload: Omit<SessionPayload, 'exp' | 'iat'>,
+  maxAgeSecondsOverride?: number,
+): string {
+  const defaultMaxAge = Number(
+    process.env.AUTH_SESSION_MAX_AGE_SECONDS ?? 604800,
+  );
+  const maxAgeSec =
+    typeof maxAgeSecondsOverride === 'number' && maxAgeSecondsOverride > 0
+      ? maxAgeSecondsOverride
+      : defaultMaxAge;
+  const nowSec = Math.floor(Date.now() / 1000);
   const fullPayload: SessionPayload = {
     ...payload,
-    exp: Math.floor(Date.now() / 1000) + maxAgeSec,
+    iat: nowSec,
+    exp: nowSec + maxAgeSec,
   };
   const encoded = Buffer.from(JSON.stringify(fullPayload)).toString(
     'base64url',
@@ -53,7 +69,9 @@ export function signSessionToken(payload: Omit<SessionPayload, 'exp'>): string {
   return `${encoded}.${sig}`;
 }
 
-export function verifySessionToken(token: string | undefined): SessionPayload | null {
+export function verifySessionToken(
+  token: string | undefined,
+): SessionPayload | null {
   if (!token) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -89,4 +107,57 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
   } catch {
     return null;
   }
+}
+
+export function attachSessionCookie(
+  response: NextResponse,
+  token: string,
+  options?: boolean | { rememberMe?: boolean; requestUrl?: string },
+): NextResponse {
+  const rememberMe =
+    typeof options === 'boolean'
+      ? options
+      : (options?.rememberMe ?? true);
+  const requestUrl =
+    typeof options === 'object' && options !== null
+      ? options.requestUrl
+      : undefined;
+
+  const maxAge = rememberMe
+    ? Number(process.env.AUTH_SESSION_MAX_AGE_SECONDS ?? 604800)
+    : 86400;
+
+  const isHttps =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(requestUrl?.startsWith('https://'));
+
+  response.cookies.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
+    path: '/',
+    maxAge,
+    ...(isHttps ? ({ partitioned: true } as Record<string, unknown>) : {}),
+  });
+
+  return response;
+}
+
+export function clearSessionCookie(
+  response: NextResponse,
+  requestUrl?: string,
+): NextResponse {
+  const isHttps =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(requestUrl?.startsWith('https://'));
+
+  response.cookies.set(SESSION_COOKIE_NAME, '', {
+    httpOnly: true,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
+    path: '/',
+    maxAge: 0,
+  });
+
+  return response;
 }

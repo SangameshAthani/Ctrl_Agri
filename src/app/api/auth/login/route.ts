@@ -1,174 +1,150 @@
-import { eq } from 'drizzle-orm';
-import { NextResponse } from 'next/server';
-import { z } from 'zod';
+import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/db';
-import { auditEvents, users } from '@/db/schema';
+import { users } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+import { signSessionToken, verifyPassword, attachSessionCookie } from '@/lib/auth/session';
 import {
-  SESSION_COOKIE_NAME,
-  signSessionToken,
-  verifyPassword,
-} from '@/lib/auth/session';
-import { logApiError, logApiRequest } from '@/lib/logging/logger';
-import type { WorkspaceRole } from '@/lib/navigation';
+  authenticateAccountInStore,
+  checkAuthRateLimit,
+  resetAuthRateLimit,
+} from '@/lib/auth/accountStore';
 
-const LoginSchema = z.object({
-  contactValue: z.string().trim().min(3).max(120),
-  password: z.string().min(6).max(128),
-  role: z.enum(['farmer', 'expert', 'admin']).optional(),
-});
-
-function inferFallbackRole(
-  contactValue: string,
-  explicitRole?: WorkspaceRole,
-): WorkspaceRole {
-  if (explicitRole) return explicitRole;
-  const lower = contactValue.toLowerCase();
-  if (
-    lower.includes('admin') ||
-    lower === 'sangmeshathani6@gmail.com'
-  ) {
-    return 'admin';
-  }
-  if (lower.includes('expert') || lower.includes('agronomist')) {
-    return 'expert';
-  }
-  return 'farmer';
+function getClientIp(request: NextRequest): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) return forwarded.split(',')[0].trim();
+  return request.headers.get('x-real-ip') || 'local';
 }
 
-export async function POST(request: Request) {
-  const start = Date.now();
-  let body: unknown;
+export async function POST(request: NextRequest) {
   try {
-    body = await request.json();
-  } catch {
-    logApiRequest({ method: 'POST', path: '/api/auth/login', status: 400 });
-    return NextResponse.json(
-      { error: 'Invalid JSON request body.' },
-      { status: 400 },
-    );
-  }
+    const body = await request.json().catch(() => ({}));
+    const contactValue = typeof body.contactValue === 'string' ? body.contactValue.trim() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    const rememberMe = Boolean(body.rememberMe);
 
-  const parsed = LoginSchema.safeParse(body);
-  if (!parsed.success) {
-    logApiRequest({ method: 'POST', path: '/api/auth/login', status: 400 });
-    return NextResponse.json(
-      { error: 'Invalid credentials format.', issues: parsed.error.issues },
-      { status: 400 },
-    );
-  }
-
-  try {
-    const db = getDb();
-    if (!db) {
-      // Seamless local session fallback when DATABASE_URL is not configured
-      const role = inferFallbackRole(
-        parsed.data.contactValue,
-        parsed.data.role,
-      );
-      const cleanIdSuffix = parsed.data.contactValue
-        .replace(/[^a-zA-Z0-9]/g, '')
-        .slice(-8)
-        .toLowerCase();
-      const fallbackUserId = `user-${role}-${cleanIdSuffix || 'account'}`;
-      const derivedLabel = parsed.data.contactValue.includes('@')
-        ? parsed.data.contactValue.split('@')[0]
-        : parsed.data.contactValue;
-      const fallbackName =
-        role === 'admin'
-          ? 'Platform Administrator'
-          : role === 'expert'
-            ? 'Agronomy Expert'
-            : derivedLabel || 'Farmer Account';
-      const token = signSessionToken({ userId: fallbackUserId, role });
-
-      const response = NextResponse.json(
-        {
-          user: {
-            id: fallbackUserId,
-            name: fallbackName,
-            role,
-            contactValue: parsed.data.contactValue,
-          },
-          mode: 'local-fallback',
-        },
-        { status: 200 },
-      );
-
-      response.cookies.set(SESSION_COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-        maxAge: Number(process.env.AUTH_SESSION_MAX_AGE_SECONDS ?? 604800),
-      });
-
-      logApiRequest({
-        method: 'POST',
-        path: '/api/auth/login',
-        status: 200,
-        userId: fallbackUserId,
-        durationMs: Date.now() - start,
-      });
-      return response;
-    }
-
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.contactValue, parsed.data.contactValue))
-      .limit(1);
-
-    if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
-      logApiRequest({ method: 'POST', path: '/api/auth/login', status: 401 });
+    if (!contactValue) {
       return NextResponse.json(
-        { error: 'Invalid contact or password.' },
-        { status: 401 },
+        { error: 'Please enter your email or phone number.' },
+        { status: 400 }
       );
     }
 
-    const role = user.role as WorkspaceRole;
-    const token = signSessionToken({ userId: user.id, role });
+    if (!password) {
+      return NextResponse.json(
+        { error: 'Please enter your password.' },
+        { status: 400 }
+      );
+    }
 
-    await db.insert(auditEvents).values({
-      actorUserId: user.id,
-      action: 'auth.login',
-      resourceType: 'user',
-      resourceId: user.id,
-    });
+    const clientIp = getClientIp(request);
+    const rateKey = `login:${clientIp}:${contactValue.toLowerCase()}`;
+    const rateCheck = checkAuthRateLimit(rateKey, 8, 15 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: `Too many login attempts. Please wait ${rateCheck.retryAfterSec} seconds before trying again.`,
+          retryAfterSec: rateCheck.retryAfterSec,
+        },
+        { status: 429 }
+      );
+    }
 
-    const response = NextResponse.json(
-      {
+    const db = getDb();
+
+    if (db) {
+      const existingUsers = await db
+        .select()
+        .from(users)
+        .where(eq(users.contactValue, contactValue))
+        .limit(1);
+
+      const user = existingUsers[0];
+      if (!user || !user.passwordHash) {
+        return NextResponse.json(
+          { error: 'Incorrect email or password. Please try again.' },
+          { status: 401 }
+        );
+      }
+
+      const valid = verifyPassword(password, user.passwordHash);
+      if (!valid) {
+        return NextResponse.json(
+          { error: 'Incorrect email or password. Please try again.' },
+          { status: 401 }
+        );
+      }
+
+      resetAuthRateLimit(rateKey);
+
+      const token = signSessionToken(
+        {
+          userId: user.id,
+          role: user.role as 'farmer' | 'expert' | 'admin',
+          name: user.name,
+          contactValue: user.contactValue,
+        },
+        rememberMe ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60
+      );
+
+      const response = NextResponse.json({
         user: {
           id: user.id,
           name: user.name,
-          role,
+          role: user.role,
+          contactMethod: user.contactType,
+          contactValue: user.contactValue,
+          village: user.village,
+          district: user.district,
+          state: user.state,
+          preferredLanguage: user.preferredLanguage,
         },
-        mode: 'database',
+      });
+
+      return attachSessionCookie(response, token, rememberMe);
+    }
+
+    // Validated server-side account store when PostgreSQL DATABASE_URL is not configured
+    const authResult = authenticateAccountInStore(contactValue, password);
+    if (!authResult.ok) {
+      return NextResponse.json(
+        { error: authResult.error },
+        { status: authResult.status }
+      );
+    }
+
+    resetAuthRateLimit(rateKey);
+
+    const { account } = authResult;
+    const token = signSessionToken(
+      {
+        userId: account.id,
+        role: account.role,
+        name: account.name,
+        contactValue: account.contactValue,
       },
-      { status: 200 },
+      rememberMe ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60
     );
 
-    response.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: Number(process.env.AUTH_SESSION_MAX_AGE_SECONDS ?? 604800),
+    const response = NextResponse.json({
+      user: {
+        id: account.id,
+        name: account.name,
+        role: account.role,
+        contactMethod: account.contactMethod,
+        contactValue: account.contactValue,
+        village: account.village,
+        district: account.district,
+        state: account.state,
+        preferredLanguage: account.preferredLanguage,
+      },
     });
 
-    logApiRequest({
-      method: 'POST',
-      path: '/api/auth/login',
-      status: 200,
-      userId: user.id,
-      durationMs: Date.now() - start,
-    });
-    return response;
-  } catch (error) {
-    logApiError({ method: 'POST', path: '/api/auth/login', error });
+    return attachSessionCookie(response, token, rememberMe);
+  } catch (err) {
+    console.error('[POST /api/auth/login] Error:', err);
     return NextResponse.json(
-      { error: 'Unable to process login request.' },
-      { status: 500 },
+      { error: 'Unable to sign in right now. Please try again.' },
+      { status: 500 }
     );
   }
 }

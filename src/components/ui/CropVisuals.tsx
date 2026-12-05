@@ -474,19 +474,27 @@ export type AgriFeatureIconName =
   | 'retry'
   | 'farm'
   | 'bell'
-  | 'sprout';
+  | 'sprout'
+  | 'crop'
+  | 'shield'
+  | 'profile'
+  | 'location'
+  | 'info';
 
 /**
  * Large, high-contrast agricultural feature & weather icons designed for low-literacy visual clarity.
  */
 export function AgriFeatureIcon({
   name,
+  type,
   className = 'h-7 w-7',
 }: {
-  name: AgriFeatureIconName;
+  name?: AgriFeatureIconName;
+  type?: AgriFeatureIconName;
   className?: string;
 }) {
-  switch (name) {
+  const iconName = name || type || 'sprout';
+  switch (iconName) {
     case 'scan-plant':
       return (
         <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -500,12 +508,42 @@ export function AgriFeatureIcon({
       );
     case 'my-crops':
     case 'sprout':
+    case 'crop':
       return (
         <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 22v-9" />
           <path d="M12 13c-4.5 0-8-3.5-8-8 4.5 0 8 3.5 8 8Z" />
           <path d="M12 15c4.5 0 8-3.5 8-8-4.5 0-8 3.5-8 8Z" />
           <path d="M5 22h14" />
+        </svg>
+      );
+    case 'shield':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      );
+    case 'profile':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M20 21a8 8 0 0 0-16 0" />
+        </svg>
+      );
+    case 'location':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+          <circle cx="12" cy="10" r="3" />
+        </svg>
+      );
+    case 'info':
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 16v-4" />
+          <path d="M12 8h.01" />
         </svg>
       );
     case 'field-visit':

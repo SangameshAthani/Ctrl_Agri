@@ -449,8 +449,8 @@ export function buildSupportedCropMaintenanceInfo(
  */
 async function ensureModelWeightsOnDisk(): Promise<string> {
   const targetPath = getDefaultModelFilePath();
-  if (fs.existsSync(targetPath)) {
-    const stat = fs.statSync(targetPath);
+  if (fs.existsSync(/*turbopackIgnore: true*/ targetPath)) {
+    const stat = fs.statSync(/*turbopackIgnore: true*/ targetPath);
     if (stat.size > 100_000_000) {
       resolvedModelFilePath = targetPath;
       return targetPath;
@@ -458,7 +458,7 @@ async function ensureModelWeightsOnDisk(): Promise<string> {
   }
 
   const dir = path.dirname(targetPath);
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
 
   const downloadUrl =
     process.env.SPECIES_CLASSIFICATION_MODEL_URL?.trim() ||
@@ -472,13 +472,13 @@ async function ensureModelWeightsOnDisk(): Promise<string> {
   }
 
   const tempDownloadPath = `${targetPath}.downloading`;
-  const fileStream = fs.createWriteStream(tempDownloadPath);
+  const fileStream = fs.createWriteStream(/*turbopackIgnore: true*/ tempDownloadPath);
   await finished(
     Readable.fromWeb(response.body as import('node:stream/web').ReadableStream).pipe(
       fileStream
     )
   );
-  fs.renameSync(tempDownloadPath, targetPath);
+  fs.renameSync(/*turbopackIgnore: true*/ tempDownloadPath, /*turbopackIgnore: true*/ targetPath);
   resolvedModelFilePath = targetPath;
   return targetPath;
 }
@@ -520,8 +520,8 @@ export async function getMicrosoftSpeciesServiceHealth(): Promise<{
   loadDurationMs: number | null;
 }> {
   const modelPath = getDefaultModelFilePath();
-  const exists = fs.existsSync(modelPath);
-  const sizeBytes = exists ? fs.statSync(modelPath).size : 0;
+  const exists = fs.existsSync(/*turbopackIgnore: true*/ modelPath);
+  const sizeBytes = exists ? fs.statSync(/*turbopackIgnore: true*/ modelPath).size : 0;
   const taxonomy = loadMicrosoftSpeciesTaxonomy();
 
   let modelLoaded = Boolean(cachedSessionPromise && modelLoadTimestampIso);
